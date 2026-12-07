@@ -15,6 +15,12 @@ urlpatterns = [
     ),
 
     path(
+        'section/<int:pk>/',
+        views.navbar_detail,
+        name='navbar_detail'
+    ),
+
+    path(
         'login/',
         views.login_view,
         name='login'

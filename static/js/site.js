@@ -23,29 +23,14 @@ if (mobileNav && mobileNavigation) {
     });
 
 
-    /* Mobile navbar dropdowns */
-
     mobileNavigation
-        .querySelectorAll(".mobile-nav-trigger")
-        .forEach(function (button) {
+        .querySelectorAll(".mobile-nav-section-link")
+        .forEach(function (link) {
 
-            button.addEventListener("click", function (event) {
+            link.addEventListener("click", function () {
 
-                event.stopPropagation();
-
-                const group =
-                    button.closest(".mobile-nav-group");
-
-                if (!group) {
-                    return;
-                }
-
-                group.classList.toggle("open");
-
-                button.setAttribute(
-                    "aria-expanded",
-                    group.classList.contains("open")
-                );
+                mobileNavigation.classList.remove("open");
+                document.body.classList.remove("mobile-menu-open");
 
             });
 
@@ -54,44 +39,6 @@ if (mobileNav && mobileNavigation) {
 }
 
     
-
-
-    /* =====================================================
-       NAVIGATION DROPDOWNS
-    ===================================================== */
-
-    document.querySelectorAll(".nav-trigger").forEach(function (button) {
-
-        button.addEventListener("click", function (event) {
-
-            event.stopPropagation();
-
-            const group = button.closest(".nav-group");
-
-            document.querySelectorAll(".nav-group.open").forEach(function (item) {
-
-                if (item !== group) {
-                    item.classList.remove("open");
-                }
-
-            });
-
-            group.classList.toggle("open");
-
-        });
-
-    });
-
-
-    document.addEventListener("click", function () {
-
-        document.querySelectorAll(".nav-group.open").forEach(function (group) {
-
-            group.classList.remove("open");
-
-        });
-
-    });
 
 
     /* =====================================================

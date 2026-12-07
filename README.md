@@ -53,6 +53,7 @@ Core content models:
 Navbar → NavigationItem hierarchy → Page/Document/Link/Image → Page resources → Banner → Banner Buttons → News.
 
 Uploaded files are served from Django `MEDIA_ROOT` in development and referenced through `MEDIA_URL`.
+Navbar section images are optional, editable from the CMS dashboard, and stored with the other uploaded media.
 
 ## Security
 

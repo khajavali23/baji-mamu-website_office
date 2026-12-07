@@ -493,6 +493,28 @@ tr:hover{
 .form-check{
     margin:8px 5px 0 0
 }
+.section-image-preview{
+    display:grid;
+    justify-items:start;
+    gap:7px;
+    margin-top:12px
+}
+.section-image-preview img{
+    display:block;
+    width:min(100%,360px);
+    height:auto;
+    max-height:240px;
+    object-fit:contain;
+    border:1px solid var(--line)
+}
+.section-image-preview img[hidden]{
+    display:none
+}
+.section-image-preview span{
+    color:#89938f;
+    font-size:9px;
+    font-weight:400
+}
 .form-card label small{
     display:block;
     color:#89938f;

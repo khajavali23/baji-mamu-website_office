@@ -1,0 +1,78 @@
+{% if item.item_type == 'child' %}
+    <details class="consolidated-group">
+        <summary>
+            {{ item.name }}
+            <i class="fa-solid fa-angle-down" aria-hidden="true"></i>
+        </summary>
+        <div class="consolidated-resources">
+            {% for child in item.children.all %}
+                {% if child.is_active %}
+                    {% include 'frontend/_consolidated_item.html' with item=child %}
+                {% endif %}
+            {% endfor %}
+        </div>
+    </details>
+{% elif item.item_type == 'page' and item.page %}
+    <details class="consolidated-group consolidated-page-group" open>
+        <summary>
+            {{ item.name }}
+            <i class="fa-solid fa-angle-down" aria-hidden="true"></i>
+        </summary>
+        <div class="consolidated-page{% if item.page.image %} has-image{% endif %}">
+            {% if item.page.image %}
+                <img class="consolidated-image" src="{{ item.page.image.url }}" alt="{{ item.page.heading }}">
+            {% endif %}
+            <div class="consolidated-page-body">
+                {% if item.page.content %}
+                    <div class="consolidated-description">{{ item.page.content|linebreaks }}</div>
+                {% endif %}
+                {% for document in item.page.documents.all %}
+                    <a class="consolidated-resource" href="{{ document.document.url }}" target="_blank" rel="noopener">
+                        <span>{{ document.name }}</span>
+                        <i class="fa-regular fa-file-pdf" aria-hidden="true"></i>
+                    </a>
+                {% endfor %}
+                {% for link in item.page.links.all %}
+                    <a class="consolidated-resource" href="{{ link.url }}" target="_blank" rel="noopener">
+                        <span>{{ link.name }}</span>
+                        <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                    </a>
+                {% endfor %}
+                {% if item.page.images.all %}
+                    <section class="consolidated-gallery">
+                        {% for image in item.page.images.all %}
+                            <a href="{{ image.image.url }}" target="_blank" rel="noopener">
+                                <img src="{{ image.image.url }}" alt="{{ image.name }}">
+                                <span>{{ image.name }}</span>
+                            </a>
+                        {% endfor %}
+                    </section>
+                {% endif %}
+            </div>
+        </div>
+    </details>
+{% elif item.item_type == 'document' and item.navigation_document %}
+    <a class="consolidated-resource" href="{{ item.navigation_document.document.url }}" target="_blank">
+        <span>{{ item.name }}</span>
+        <i class="fa-regular fa-file-pdf" aria-hidden="true"></i>
+    </a>
+{% elif item.item_type == 'link' and item.navigation_link %}
+    <a class="consolidated-resource" href="{{ item.navigation_link.url }}" target="_blank">
+        <span>{{ item.name }}</span>
+        <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+    </a>
+{% elif item.item_type == 'image' and item.navigation_image %}
+    <a class="consolidated-resource" href="{{ item.navigation_image.image.url }}" target="_blank">
+        <span>{{ item.name }}</span>
+        <i class="fa-regular fa-image" aria-hidden="true"></i>
+    </a>
+{% elif item.item_type == 'url' %}
+    <a class="consolidated-resource" href="{% url 'navigation_detail' item.pk %}">
+        <span>{{ item.name }}</span>
+        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+    </a>
+{% else %}
+    <div class="consolidated-resource">
+        <span>{{ item.name }}</span>
+    </div>
+{% endif %}

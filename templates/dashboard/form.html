@@ -31,6 +31,23 @@
 
             {{ field }}
 
+            {% if title == 'Edit Navbar' and field.name == 'image' %}
+                <div class="section-image-preview" aria-live="polite">
+                    {% if object.image %}
+                        <img
+                            id="section-image-preview"
+                            src="{{ object.image.url }}"
+                            data-original-src="{{ object.image.url }}"
+                            alt="Current image for {{ object.name }}"
+                        >
+                        <span id="section-image-preview-label">Current section image</span>
+                    {% else %}
+                        <img id="section-image-preview" data-original-src="" alt="" hidden>
+                        <span id="section-image-preview-label">No section image uploaded.</span>
+                    {% endif %}
+                </div>
+            {% endif %}
+
             {% if field.help_text %}
                 <small>{{ field.help_text }}</small>
             {% endif %}

@@ -25,7 +25,7 @@
 
     <link
         rel="stylesheet"
-        href="{% static 'css/site.css' %}"
+        href="{% static 'css/site.css' %}?v=5"
     >
 
     <link
@@ -226,6 +226,11 @@
 .nav-trigger:hover,
 .nav-group.open .nav-trigger {
     color: #fff;
+}
+
+.nav-section-link {
+    padding-right: 17px;
+    text-decoration: none;
 }
 
 
@@ -503,49 +508,19 @@
 
     {% for navbar in navbars %}
 
-        <div class="nav-group">
+        {% url 'navbar_detail' navbar.pk as section_url %}
+
+        <div class="nav-group{% if request.path == section_url or page.navigation_item.navbar_id == navbar.pk or item.navbar_id == navbar.pk %} is-active{% endif %}">
 
             {% if navbar.items.all %}
 
-                <button
-                    class="nav-trigger"
-                    type="button"
-                    aria-expanded="false"
+                <a
+                    class="nav-trigger nav-section-link"
+                    href="{{ section_url }}"
+                    {% if request.path == section_url or page.navigation_item.navbar_id == navbar.pk or item.navbar_id == navbar.pk %}aria-current="page"{% endif %}
                 >
-
-                    <span class="nav-trigger-name">
-                        {{ navbar.name }}
-                    </span>
-
-                    <span class="nav-trigger-arrow">
-                        <i class="fa-solid fa-angle-down"></i>
-                    </span>
-
-                </button>
-
-
-                <div class="mega">
-
-                    <div class="mega-inner">
-
-                        <div class="mega-grid">
-
-                            {% for item in navbar.items.all %}
-
-                                {% if not item.parent and item.is_active %}
-
-                                    {% include 'frontend/_node.html' with item=item %}
-
-                                {% endif %}
-
-                            {% endfor %}
-
-                        </div>
-
-                    </div>
-
-                </div>
-
+                    {{ navbar.name }}
+                </a>
 
             {% elif navbar.url %}
 
@@ -588,39 +563,19 @@
 
         {% for navbar in navbars %}
 
+            {% url 'navbar_detail' navbar.pk as section_url %}
+
             <div class="mobile-nav-group">
 
                 {% if navbar.items.all %}
 
-                    <button
-                        type="button"
-                        class="mobile-nav-trigger"
-                        aria-expanded="false"
+                    <a
+                        class="mobile-nav-section-link{% if request.path == section_url or page.navigation_item.navbar_id == navbar.pk or item.navbar_id == navbar.pk %} is-active{% endif %}"
+                        href="{{ section_url }}"
+                        {% if request.path == section_url or page.navigation_item.navbar_id == navbar.pk or item.navbar_id == navbar.pk %}aria-current="page"{% endif %}
                     >
-
-                        <span>
-                            {{ navbar.name }}
-                        </span>
-
-                        <i class="fa-solid fa-angle-down"></i>
-
-                    </button>
-
-
-                    <div class="mobile-nav-menu">
-
-                        {% for item in navbar.items.all %}
-
-                            {% if not item.parent and item.is_active %}
-
-                                {% include 'frontend/_node.html' with item=item %}
-
-                            {% endif %}
-
-                        {% endfor %}
-
-                    </div>
-
+                        {{ navbar.name }}
+                    </a>
 
                 {% elif navbar.url %}
 
@@ -666,7 +621,7 @@
     rel="noopener noreferrer"
 >
     CMS
-</a>
+ </a>
 
     </div>
 
@@ -684,7 +639,7 @@
 
 
 
-<script src="{% static 'js/site.js' %}"></script>
+<script src="{% static 'js/site.js' %}?v=2"></script>
 
 </body>
 

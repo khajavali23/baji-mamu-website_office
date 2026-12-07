@@ -8,7 +8,7 @@ class Stamp(models.Model):
     class Meta: abstract=True
 
 class Navbar(Stamp):
-    name=models.CharField(max_length=120); url=models.CharField(max_length=500,blank=True); order=models.PositiveIntegerField(default=0); is_active=models.BooleanField(default=True)
+    name=models.CharField(max_length=120); url=models.CharField(max_length=500,blank=True); order=models.PositiveIntegerField(default=0); is_active=models.BooleanField(default=True); image=models.ImageField(upload_to='section-images/',blank=True,null=True)
     class Meta: ordering=('order','name')
     def __str__(self): return self.name
 
@@ -53,10 +53,12 @@ class NavigationItem(Stamp):
         ordering = ('order', 'name')
         indexes = [
             models.Index(
-                fields=('navbar', 'parent', 'order')
+                fields=('navbar', 'parent', 'order'),
+                name='nav_tree_idx',
             ),
             models.Index(
-                fields=('item_type', 'is_active')
+                fields=('item_type', 'is_active'),
+                name='nav_type_idx',
             ),
         ]
 

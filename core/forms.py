@@ -10,7 +10,21 @@ class Base(forms.ModelForm):
             else: f.widget.attrs['class']='form-control'
 
 class NavbarForm(Base):
-    class Meta: model=Navbar; fields=['name','url','order','is_active']
+    image = forms.ImageField(
+        label='Section image',
+        required=False,
+        help_text='Optional image shown below the section heading.',
+        widget=forms.ClearableFileInput(
+            attrs={
+                'accept': 'image/*',
+                'data-section-image-input': '',
+            }
+        ),
+    )
+
+    class Meta:
+        model = Navbar
+        fields = ['name', 'url', 'order', 'is_active', 'image']
 
 
 class NavigationItemForm(Base):

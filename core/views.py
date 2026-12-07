@@ -55,6 +55,31 @@ def home(request):
     )
 
 
+def navbar_detail(request, pk):
+
+    navbar = get_object_or_404(
+        Navbar.objects.prefetch_related(
+            'items__children__children__children__children',
+            'items__page__documents',
+            'items__page__links',
+            'items__page__images',
+            'items__navigation_document',
+            'items__navigation_link',
+            'items__navigation_image'
+        ),
+        pk=pk,
+        is_active=True
+    )
+
+    return render(
+        request,
+        'frontend/navigation_section.html',
+        {
+            'navbar': navbar
+        }
+    )
+
+
 def page_detail(request, pk):
 
     page = get_object_or_404(
