@@ -4,21 +4,32 @@
     <div>
         <small>CMS / PUBLIC RELATIONS</small>
         <h1>Public Relations Archive</h1>
-        <p>Manage report categories, covers, PDF files, external links and publication status.</p>
+        <p>Manage the report categories and reports shown on the Public Relations reports page.</p>
     </div>
+    <a class="primary" href="{% url 'pr_documents_add' %}"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add report</a>
 </div>
 
 <div class="stats">
     <div><i class="fa-solid fa-folder-tree"></i><strong>{{ category_count }}</strong><span>Categories</span></div>
     <div><i class="fa-regular fa-file-lines"></i><strong>{{ document_count }}</strong><span>Reports</span></div>
-    <div><i class="fa-solid fa-globe"></i><strong>{{ published_document_count }}</strong><span>Published reports</span></div>
+    <div><i class="fa-solid fa-globe"></i><strong>{{ published_document_count }}</strong><span>Active reports on the website</span></div>
 </div>
 
 <div class="dash-grid">
     <section class="panel">
-        <small>DOCUMENT CATEGORIES</small>
-        <h2>Organize the archive</h2>
-        <p>Active categories appear as tabs on the Public Relations page.</p>
+        <small>CATEGORIES</small>
+        <h2>Category tabs</h2>
+        <p>Every active category becomes a tab on the website, in display order. Add as many as you need.</p>
+        <div class="health">
+            {% for c in categories %}
+                <div>
+                    <span><a href="{% url 'pr_document_categories_edit' c.pk %}">{{ c.name }}</a>{% if not c.is_active %} <span class="badge">INACTIVE</span>{% endif %}</span>
+                    <b>{{ c.report_active }} active / {{ c.report_total }}</b>
+                </div>
+            {% empty %}
+                <p>No categories yet.</p>
+            {% endfor %}
+        </div>
         <div class="quick">
             <a href="{% url 'pr_document_categories_list' %}">Manage categories <b>→</b></a>
             <a href="{% url 'pr_document_categories_add' %}">Add category <b>→</b></a>
@@ -26,12 +37,29 @@
     </section>
 
     <section class="panel">
+        <small>ANNUAL REPORT SECTION</small>
+        <h2>{% if feature %}{{ feature.english_title }} {{ feature.year }}{% else %}Not set up yet{% endif %}</h2>
+        <p>The block below the “Public Relations” heading on the reports page: one report year, and an English and an Arabic version, each with its own name and image.</p>
+        {% if feature %}
+            <div class="health">
+                <div><span>Report year</span><b>{{ feature.year }}</b></div>
+                <div><span>English · {{ feature.english_title }}</span><b>{% if feature.english_image %}Image uploaded{% else %}No image{% endif %}</b></div>
+                <div><span dir="auto">Arabic · {{ feature.arabic_title }}</span><b>{% if feature.arabic_image %}Image uploaded{% else %}No image{% endif %}</b></div>
+            </div>
+        {% endif %}
+        <div class="quick">
+            <a href="{% url 'pr_annual_report_edit' %}">Edit year, names and images <b>→</b></a>
+        </div>
+    </section>
+
+    <section class="panel">
         <small>REPORTS</small>
-        <h2>Report covers and publication</h2>
-        <p>Use an actual report cover and publication year. Attach a PDF or an external HTTP/HTTPS URL to each report.</p>
+        <h2>Covers and PDFs</h2>
+        <p>Each report needs a category, title, publication year and cover image. Attach an English PDF, an Arabic PDF, or both — the website only shows the languages that are attached. New publication years appear in the year filter automatically.</p>
         <div class="quick">
             <a href="{% url 'pr_documents_list' %}">Manage reports <b>→</b></a>
             <a href="{% url 'pr_documents_add' %}">Add report <b>→</b></a>
+            <a href="{% url 'pr_reports' %}" target="_blank" rel="noopener">View the reports page <b>↗</b></a>
         </div>
     </section>
 </div>

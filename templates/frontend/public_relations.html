@@ -2,129 +2,119 @@
 {% load static %}
 {% block title %}Public Relations · Arab Invest Intranet{% endblock %}
 {% block content %}
-<section class="pr-page">
+{% comment %}
+    Public Relations reports archive (PDF design page 8).
+    Category tabs, year filters and report tiles come from PRDocumentCategory /
+    PRDocument. The "Annual Report <year>" block in the left column comes from
+    the single PRAnnualReportFeature record and is not affected by the filters.
+{% endcomment %}
+<section class="pr-page" data-pr-archive>
     <div class="pr-layout">
+
         <aside class="pr-intro">
             <div class="pr-eyebrow"><span>Arab Invest Intranet</span></div>
             <h1>Public Relations</h1>
 
-            <div class="pr-selected" id="pr-selected-document">
-                {% if selected_document %}
-                    <div id="pr-selected-details">
-                        <h2 id="pr-selected-title">{{ selected_document.title }}</h2>
-                        <p class="pr-selected-meta" id="pr-selected-meta">
-                            {{ selected_document.category.name }} · {{ selected_document.publication_year }}
-                        </p>
-                        <div class="pr-selected-cover">
-                            <img
-                                id="pr-selected-cover-image"
-                                src="{% url 'pr_document_cover' selected_document.pk %}"
-                                alt="{{ selected_document.title }} cover"
-                            >
+            {# "Annual Report <year>" block: one PRAnnualReportFeature record, English + Arabic. #}
+            {% if feature %}
+                <div class="pr-feature" data-pr-feature>
+                    <div class="pr-feature-head">
+                        <h2 id="pr-feature-title"><span dir="auto">{{ feature.initial.heading }}</span></h2>
+                        <div class="pr-feature-tabs" role="tablist" aria-label="Report language">
+                            {% for language in feature.languages %}
+                                <button
+                                    type="button"
+                                    class="pr-feature-tab{% if forloop.first %} is-active{% endif %}"
+                                    role="tab"
+                                    aria-selected="{% if forloop.first %}true{% else %}false{% endif %}"
+                                    aria-controls="pr-feature-preview"
+                                    data-pr-feature-language="{{ language.code }}"
+                                    data-heading="{{ language.heading }}"
+                                    data-image="{{ language.image_url }}"
+                                >{{ language.label }}</button>
+                            {% endfor %}
                         </div>
-                        <a
-                            class="pr-selected-action"
-                            id="pr-selected-action"
-                            {% if selected_document.document_file or selected_document.external_url %}
-                                href="{% if selected_document.external_url %}{{ selected_document.external_url }}{% else %}{% url 'pr_document_download' selected_document.pk %}{% endif %}"
-                            {% else %}
-                                hidden
-                            {% endif %}
-                            {% if selected_document.external_url %}target="_blank" rel="noopener noreferrer"{% endif %}
-                        >
-                            <i class="fa-solid {% if selected_document.external_url %}fa-arrow-up-right-from-square{% else %}fa-download{% endif %}" aria-hidden="true"></i>
-                            <span id="pr-selected-action-label">{% if selected_document.external_url %}Open document{% else %}Download document{% endif %}</span>
-                        </a>
                     </div>
-                    <div class="pr-selected-empty" id="pr-selected-empty" hidden>
-                        No published reports match this category and year.
+                    <div class="pr-feature-preview" id="pr-feature-preview" role="tabpanel">
+                        <img id="pr-feature-image" src="{{ feature.initial.image_url }}" alt="{{ feature.initial.heading }}"{% if not feature.initial.image_url %} hidden{% endif %}>
+                        <p class="pr-feature-missing" id="pr-feature-missing"{% if feature.initial.image_url %} hidden{% endif %}>Image not uploaded yet.</p>
                     </div>
-                {% else %}
-                    <div class="pr-selected-empty">
-                        Select a published report to view its cover.
-                    </div>
-                {% endif %}
-            </div>
+                </div>
+            {% endif %}
         </aside>
 
-        <section class="pr-archive" aria-label="Public Relations documents">
-            <div class="pr-category-tabs" role="tablist" aria-label="Document categories">
-                {% for category in categories %}
-                    <button
-                        type="button"
-                        class="pr-category-tab{% if forloop.first %} is-active{% endif %}"
-                        role="tab"
-                        data-pr-category="{{ category.pk }}"
-                        aria-selected="{% if forloop.first %}true{% else %}false{% endif %}"
-                    >{{ category.name }}</button>
-                {% empty %}
-                    <p class="pr-empty">No active report categories are available.</p>
-                {% endfor %}
-            </div>
-
+        <section class="pr-archive" aria-label="Public Relations reports">
             {% if categories %}
+                <div class="pr-category-tabs" role="tablist" aria-label="Report categories">
+                    {% for category in categories %}
+                        <button
+                            type="button"
+                            class="pr-category-tab{% if category.slug == selected_category %} is-active{% endif %}"
+                            role="tab"
+                            data-pr-category="{{ category.slug }}"
+                            aria-selected="{% if category.slug == selected_category %}true{% else %}false{% endif %}"
+                            aria-controls="pr-document-grid"
+                        >{{ category.name }}</button>
+                    {% endfor %}
+                </div>
+
                 <div class="pr-archive-content">
-                    <div class="pr-year-filters" aria-label="Filter reports by publication year">
-                        <button type="button" class="pr-year-filter is-active" data-pr-year="all" aria-pressed="true">All</button>
+                    <div class="pr-year-filters" role="group" aria-label="Filter reports by publication year">
+                        <button type="button" class="pr-year-filter{% if selected_year == 'all' %} is-active{% endif %}" data-pr-year="all" aria-pressed="{% if selected_year == 'all' %}true{% else %}false{% endif %}">All</button>
                         {% for range in year_ranges %}
                             <button
                                 type="button"
-                                class="pr-year-filter"
-                                data-pr-year="{{ range.start }}:{{ range.end }}"
-                                aria-pressed="false"
-                            >{{ range.start }}-{{ range.end }}</button>
+                                class="pr-year-filter{% if range.key == selected_year %} is-active{% endif %}"
+                                data-pr-year="{{ range.key }}"
+                                data-start="{{ range.start }}"
+                                data-end="{{ range.end }}"
+                                data-categories=" {{ range.categories|join:' ' }} "
+                                aria-pressed="{% if range.key == selected_year %}true{% else %}false{% endif %}"
+                                {% if selected_category not in range.categories %}hidden{% endif %}
+                            >{{ range.label }}</button>
                         {% endfor %}
                     </div>
 
-                    <div class="pr-document-grid" id="pr-document-grid">
-                        {% for document in documents %}
-                            <article
-                                class="pr-document-card"
-                                data-pr-card
-                                data-category="{{ document.category_id }}"
-                                data-year="{{ document.publication_year }}"
-                                data-title="{{ document.title }}"
-                                data-category-name="{{ document.category.name }}"
-                                data-url="{% if document.external_url %}{{ document.external_url }}{% elif document.document_file %}{% url 'pr_document_download' document.pk %}{% endif %}"
-                                data-external="{{ document.external_url|yesno:'true,false' }}"
-                            >
-                                <button
-                                    type="button"
-                                    class="pr-document-select"
-                                    data-pr-select
-                                    aria-label="Preview {{ document.title }}"
-                                    aria-pressed="{% if document == selected_document %}true{% else %}false{% endif %}"
+                    <div class="pr-grid-wrap">
+                        <div class="pr-document-grid" id="pr-document-grid" role="tabpanel">
+                            {% for document in documents %}
+                                <article
+                                    class="pr-document-card"
+                                    data-pr-card
+                                    data-id="{{ document.pk }}"
+                                    data-category="{{ document.category.slug }}"
+                                    data-year="{{ document.publication_year }}"
+                                    {% if not document.visible_initially %}hidden{% endif %}
                                 >
-                                    <img
-                                        src="{% url 'pr_document_cover' document.pk %}"
-                                        alt="{{ document.title }} cover"
-                                        loading="lazy"
-                                    >
-                                    <span class="pr-document-caption">
-                                        <strong>{{ document.title }}</strong>
-                                        <small>{{ document.publication_year }}</small>
-                                    </span>
-                                </button>
-                                {% if document.document_file or document.external_url %}
-                                    <a
-                                        class="pr-card-action"
-                                        href="{% if document.external_url %}{{ document.external_url }}{% else %}{% url 'pr_document_download' document.pk %}{% endif %}"
-                                        aria-label="{% if document.external_url %}Open{% else %}Download{% endif %} {{ document.title }}"
-                                        {% if document.external_url %}target="_blank" rel="noopener noreferrer"{% endif %}
-                                    >
-                                        <i class="fa-solid {% if document.external_url %}fa-arrow-up-right-from-square{% else %}fa-download{% endif %}" aria-hidden="true"></i>
-                                    </a>
-                                {% endif %}
-                            </article>
-                        {% endfor %}
+                                    {% if document.open_url %}
+                                        <a class="pr-document-tile" href="{{ document.open_url }}" target="_blank" rel="noopener" title="{{ document.title }} ({{ document.publication_year }}) – open PDF">
+                                            <img src="{% url 'pr_document_cover' document.pk %}" alt="{{ document.title }}" loading="lazy">
+                                        </a>
+                                    {% else %}
+                                        <span class="pr-document-tile is-unavailable" title="{{ document.title }} ({{ document.publication_year }}) – PDF not available yet">
+                                            <img src="{% url 'pr_document_cover' document.pk %}" alt="{{ document.title }} (PDF not available yet)" loading="lazy">
+                                        </span>
+                                    {% endif %}
+                                    {% if document.download_url %}
+                                        <a class="pr-card-action" href="{{ document.download_url }}" aria-label="Download {{ document.title }} PDF" title="Download PDF">
+                                            <i class="fa-solid fa-angles-down" aria-hidden="true"></i>
+                                        </a>
+                                    {% endif %}
+                                </article>
+                            {% endfor %}
+                        </div>
+                        <div class="pr-empty-state" id="pr-no-results"{% if has_visible %} hidden{% endif %}>
+                            <p>{% if selected_year == 'all' %}No reports have been published in this category yet.{% else %}No reports in this category for the selected years.{% endif %}</p>
+                        </div>
                     </div>
-                    <p class="pr-empty pr-no-results" id="pr-no-results" {% if documents %}hidden{% endif %}>
-                        No published reports match this category and year.
-                    </p>
+                </div>
+            {% else %}
+                <div class="pr-empty-state">
+                    <p>No report categories are available yet.</p>
                 </div>
             {% endif %}
         </section>
     </div>
 </section>
-<script src="{% static 'js/public_relations.js' %}?v=1"></script>
+<script src="{% static 'js/public_relations.js' %}?v=4"></script>
 {% endblock %}

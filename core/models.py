@@ -2,6 +2,8 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import (
     FileExtensionValidator,
+    MaxValueValidator,
+    MinValueValidator,
     RegexValidator,
     URLValidator,
 )
@@ -267,6 +269,12 @@ class Subdepartment(Stamp):
 
 class PRDocumentCategory(Stamp):
     name = models.CharField(max_length=100, unique=True)
+    slug = models.SlugField(
+        max_length=120,
+        unique=True,
+        help_text='Used in the page address, e.g. annual-reports. Leave blank to create it from the name.',
+    )
+    description = models.TextField(blank=True)
     order = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
 
@@ -277,6 +285,21 @@ class PRDocumentCategory(Stamp):
 
     def __str__(self):
         return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = unique_pr_category_slug(self.name, exclude_pk=self.pk)
+        super().save(*args, **kwargs)
+
+
+def unique_pr_category_slug(name, exclude_pk=None):
+    from django.utils.text import slugify
+    base = slugify(name)[:110] or 'category'
+    slug, n = base, 2
+    others = PRDocumentCategory.objects.exclude(pk=exclude_pk)
+    while others.filter(slug=slug).exists():
+        slug, n = f'{base}-{n}', n + 1
+    return slug
 
 
 class PRDocument(Stamp):
@@ -289,8 +312,17 @@ class PRDocument(Stamp):
     publication_year = models.PositiveSmallIntegerField(
         validators=[RegexValidator(r'^[0-9]{4}$', 'Enter a four-digit year.')],
     )
+    description = models.TextField(blank=True)
     cover_image = models.ImageField(upload_to='pr-covers/')
+    # English PDF (the original single-document field, kept so existing files stay linked).
     document_file = models.FileField(
+        'English PDF',
+        upload_to='pr-documents/',
+        blank=True,
+        validators=[FileExtensionValidator(allowed_extensions=['pdf'])],
+    )
+    arabic_document_file = models.FileField(
+        'Arabic PDF',
         upload_to='pr-documents/',
         blank=True,
         validators=[FileExtensionValidator(allowed_extensions=['pdf'])],
@@ -318,6 +350,26 @@ class PRDocument(Stamp):
     def __str__(self):
         return f'{self.title} ({self.publication_year})'
 
+    LANGUAGES = {'en': 'document_file', 'ar': 'arabic_document_file'}
+
+    def file_for(self, language):
+        """The stored PDF for 'en' or 'ar', or None when absent or missing on disk."""
+        field = getattr(self, self.LANGUAGES.get(language, ''), None)
+        if not field:
+            return None
+        try:
+            return field if field.storage.exists(field.name) else None
+        except Exception:
+            return None
+
+    @property
+    def has_english_pdf(self):
+        return self.file_for('en') is not None
+
+    @property
+    def has_arabic_pdf(self):
+        return self.file_for('ar') is not None
+
     def clean(self):
         super().clean()
         has_file = bool(self.document_file)
@@ -326,6 +378,63 @@ class PRDocument(Stamp):
             raise ValidationError(
                 'Provide either an uploaded PDF or an external URL, not both.'
             )
+
+
+class PRAnnualReportFeature(Stamp):
+    """The "Annual Report <year>" block on the Public Relations reports page.
+
+    A single record (enforced by the unique ``singleton`` column) with one
+    year and exactly two language versions: English and Arabic, each with a
+    name and an image. The website heading is "<name> <year>".
+    """
+
+    LANGUAGES = ('en', 'ar')
+
+    singleton = models.BooleanField(default=True, unique=True, editable=False)
+    year = models.PositiveSmallIntegerField(
+        'Report year',
+        validators=[MinValueValidator(1900), MaxValueValidator(2100)],
+    )
+    english_title = models.CharField(
+        'English report name',
+        max_length=200,
+        default='Annual Report',
+        help_text='Shown before the year, e.g. "Annual Report" → "Annual Report 2025".',
+    )
+    english_image = models.ImageField('English report image', upload_to='pr-annual-report/', blank=True)
+    arabic_title = models.CharField(
+        'Arabic report name',
+        max_length=200,
+        default='التقرير السنوي',
+        help_text='Shown before the year when the Arabic tab is selected.',
+    )
+    arabic_image = models.ImageField('Arabic report image', upload_to='pr-annual-report/', blank=True)
+
+    class Meta:
+        verbose_name = 'PR annual report section'
+        verbose_name_plural = 'PR annual report section'
+        constraints = [
+            models.CheckConstraint(check=models.Q(singleton=True), name='pr_annual_report_feature_single_row'),
+        ]
+
+    def __str__(self):
+        return f'{self.english_title} {self.year}'
+
+    def heading(self, language):
+        title = self.arabic_title if language == 'ar' else self.english_title
+        return f'{title} {self.year}'.strip()
+
+    def image_for(self, language):
+        """The stored image for 'en' or 'ar', or None when absent or missing on disk."""
+        if language not in self.LANGUAGES:
+            return None
+        field = self.arabic_image if language == 'ar' else self.english_image
+        if not field:
+            return None
+        try:
+            return field if field.storage.exists(field.name) else None
+        except Exception:
+            return None
 
 
 class Banner(Stamp):

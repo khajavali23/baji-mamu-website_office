@@ -36,6 +36,7 @@ from .models import (
     PageDocument,
     PageImage,
     PageLink,
+    PRAnnualReportFeature,
     PRDocument,
     PRDocumentCategory,
     Subdepartment,
@@ -754,9 +755,13 @@ class PublicRelationsArchiveTests(TestCase):
         # "Public Relations" stays highlighted in the shared header.
         self.assertContains(archive, 'class="nav-group is-active"')
         self.assertNotContains(archive, 'Other Public Relations resources')
-        self.assertNotContains(archive, 'Annual Report 2025')
-        self.assertNotContains(archive, 'data-pr-language')
-        self.assertNotContains(archive, 'pr-language-button')
+        # The left "Annual Report <year>" block comes from its database record.
+        self.assertContains(archive, 'id="pr-feature-title"')
+        self.assertContains(archive, 'data-pr-feature-language="en"')
+        # No reports yet: the grid shows its empty state.
+        self.assertContains(archive, 'No reports have been published in this category yet.')
+        self.assertNotContains(archive, 'id="pr-no-results" hidden')
+        self.assertNotContains(archive, 'data-pr-card')
 
     def test_reports_archive_requires_an_active_pr_navbar(self):
         self.navbar.is_active = False
@@ -889,18 +894,26 @@ class PublicRelationsArchiveTests(TestCase):
         self.assertContains(response, document.title)
         self.assertContains(response, external_document.title)
         self.assertContains(response, no_source_document.title)
-        self.assertContains(response, '2025-2029')
+        # Year ranges come from the data: only 2025 exists, so one range.
+        self.assertContains(response, 'data-pr-year="2025-2029"')
+        self.assertContains(response, '>2025-2029</button>', html=False)
+        self.assertNotContains(response, 'data-pr-year="2020-2024"')
         self.assertContains(
             response,
-            reverse('pr_document_download', args=[document.pk]),
+            reverse('pr_document_file', args=[document.pk, 'en', 'download']),
         )
         self.assertContains(response, external_document.external_url)
         self.assertContains(response, 'data-pr-card')
-        self.assertNotContains(response, 'data-pr-language')
-        self.assertNotContains(response, 'pr-language-button')
+        # A report without any file offers no language and no link.
         self.assertNotContains(
             response,
-            f'href="{reverse("pr_document_download", args=[no_source_document.pk])}"',
+            reverse('pr_document_file', args=[no_source_document.pk, 'en', 'open']),
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse('pr_document_file', args=[no_source_document.pk, 'en', 'open'])
+            ).status_code,
+            404,
         )
         self.assertEqual(
             self.client.get(document.cover_image.url).status_code,
@@ -1046,6 +1059,272 @@ def _pdf(name='file.pdf'):
     return SimpleUploadedFile(name, b'%PDF-1.4 test', content_type='application/pdf')
 
 
+class PublicRelationsReportsRebuildTests(TestCase):
+    """Categories with slugs, English/Arabic PDFs and data-driven year filters."""
+
+    def setUp(self):
+        self.media_dir = tempfile.TemporaryDirectory()
+        self.media_override = override_settings(MEDIA_ROOT=self.media_dir.name)
+        self.media_override.enable()
+        self.user = get_user_model().objects.create_user(
+            username='pr-rebuild', password='test-password',
+        )
+        Navbar.objects.create(name='PR')
+        self.annual = PRDocumentCategory.objects.get(name='Annual Reports')
+        self.quarterly = PRDocumentCategory.objects.get(name='Quarterly Briefs')
+
+    def tearDown(self):
+        self.media_override.disable()
+        self.media_dir.cleanup()
+
+    def image(self, name='cover.png'):
+        data = io.BytesIO()
+        Image.new('RGB', (40, 60), color='green').save(data, format='PNG')
+        return SimpleUploadedFile(name, data.getvalue(), content_type='image/png')
+
+    def pdf(self, name='report.pdf', content=b'%PDF-1.4 english'):
+        return SimpleUploadedFile(name, content, content_type='application/pdf')
+
+    def report(self, category, title, year, *, en=True, ar=False, published=True):
+        return PRDocument.objects.create(
+            category=category,
+            title=title,
+            publication_year=year,
+            cover_image=self.image(),
+            document_file=self.pdf() if en else '',
+            arabic_document_file=self.pdf('ar.pdf', b'%PDF-1.4 arabic') if ar else '',
+            is_published=published,
+        )
+
+    def test_existing_categories_have_slugs_and_new_ones_get_unique_slugs(self):
+        self.assertEqual(self.annual.slug, 'annual-reports')
+        self.client.force_login(self.user)
+        response = self.client.post(reverse('pr_document_categories_add'), {
+            'name': 'Annual Reports Archive', 'slug': '', 'order': '4', 'is_active': 'on',
+        })
+        self.assertRedirects(response, reverse('pr_document_categories_list'))
+        self.assertTrue(PRDocumentCategory.objects.filter(slug='annual-reports-archive').exists())
+        duplicate = self.client.post(reverse('pr_document_categories_add'), {
+            'name': 'Other', 'slug': 'annual-reports', 'order': '5', 'is_active': 'on',
+        })
+        self.assertEqual(duplicate.status_code, 200)
+        self.assertFalse(PRDocumentCategory.objects.filter(name='Other').exists())
+
+    def test_dashboard_uploads_english_and_arabic_pdfs(self):
+        self.client.force_login(self.user)
+        response = self.client.post(reverse('pr_documents_add'), {
+            'category': str(self.annual.pk),
+            'title': 'Bilingual Report',
+            'publication_year': '2021',
+            'description': 'Both languages',
+            'cover_image': self.image(),
+            'document_file': self.pdf(),
+            'arabic_document_file': self.pdf('arabic.pdf', b'%PDF-1.4 arabic'),
+            'order': '0',
+            'is_published': 'on',
+        })
+        self.assertRedirects(response, reverse('pr_documents_list'))
+        document = PRDocument.objects.get(title='Bilingual Report')
+        self.assertTrue(document.has_english_pdf)
+        self.assertTrue(document.has_arabic_pdf)
+
+        bad = self.client.post(reverse('pr_documents_add'), {
+            'category': str(self.annual.pk),
+            'title': 'Bad Arabic',
+            'publication_year': '2021',
+            'cover_image': self.image(),
+            'arabic_document_file': SimpleUploadedFile('x.pdf', b'not a pdf'),
+            'order': '0',
+        })
+        self.assertEqual(bad.status_code, 200)
+        self.assertFalse(PRDocument.objects.filter(title='Bad Arabic').exists())
+
+        listing = self.client.get(reverse('pr_documents_list'))
+        self.assertContains(listing, 'AR PDF')
+        self.assertContains(listing, 'Delete the report')
+
+    def test_tiles_link_to_available_pdf_and_file_views(self):
+        both = self.report(self.annual, 'Both', 2024, en=True, ar=True)
+        arabic_only = self.report(self.annual, 'Arabic Only', 2023, en=False, ar=True)
+        no_pdf = self.report(self.annual, 'No PDF', 2022, en=False, ar=False)
+        page = self.client.get(reverse('pr_reports'))
+        # English is preferred; an Arabic-only report links to its Arabic PDF.
+        self.assertContains(page, reverse('pr_document_file', args=[both.pk, 'en', 'open']))
+        self.assertContains(page, reverse('pr_document_file', args=[both.pk, 'en', 'download']))
+        self.assertContains(page, reverse('pr_document_file', args=[arabic_only.pk, 'ar', 'open']))
+        self.assertNotContains(page, reverse('pr_document_file', args=[arabic_only.pk, 'en', 'open']))
+        self.assertNotContains(page, reverse('pr_document_file', args=[no_pdf.pk, 'en', 'open']))
+        self.assertContains(page, 'No PDF (2022) – PDF not available yet')
+
+        opened = self.client.get(reverse('pr_document_file', args=[both.pk, 'en', 'open']))
+        self.assertEqual(opened.status_code, 200)
+        self.assertTrue(opened['Content-Disposition'].startswith('inline'))
+        downloaded = self.client.get(reverse('pr_document_file', args=[both.pk, 'ar', 'download']))
+        self.assertTrue(downloaded['Content-Disposition'].startswith('attachment'))
+        self.assertEqual(b''.join(downloaded.streaming_content), b'%PDF-1.4 arabic')
+
+        for language, mode in (('fr', 'open'), ('en', 'print')):
+            self.assertEqual(self.client.get(
+                reverse('pr_document_file', args=[both.pk, language, mode])
+            ).status_code, 404)
+        self.assertEqual(self.client.get(
+            reverse('pr_document_file', args=[arabic_only.pk, 'en', 'open'])
+        ).status_code, 404)
+        # Arabic PDFs go through the same protected-media check.
+        self.assertEqual(self.client.get(both.arabic_document_file.url).status_code, 200)
+
+    def test_missing_file_on_disk_is_hidden_and_returns_404(self):
+        document = self.report(self.annual, 'Lost File', 2024, en=True, ar=True)
+        Path(document.document_file.path).unlink()
+        self.assertEqual(self.client.get(
+            reverse('pr_document_file', args=[document.pk, 'en', 'open'])
+        ).status_code, 404)
+        page = self.client.get(reverse('pr_reports'))
+        # The tile falls back to the Arabic PDF that is still on disk.
+        self.assertNotContains(page, reverse('pr_document_file', args=[document.pk, 'en', 'open']))
+        self.assertContains(page, reverse('pr_document_file', args=[document.pk, 'ar', 'open']))
+
+    def test_year_ranges_come_from_data_and_keep_category(self):
+        self.report(self.annual, 'Old', 2012)
+        self.report(self.annual, 'New', 2025)
+        self.report(self.quarterly, 'Brief', 2021)
+        self.report(self.annual, 'Draft', 2003, published=False)
+        page = self.client.get(reverse('pr_reports'))
+        keys = [r['key'] for r in page.context['year_ranges']]
+        self.assertEqual(keys, ['2010-2014', '2020-2024', '2025-2029'])
+        self.assertNotIn('2000-2004', keys)
+        self.assertEqual(page.context['year_ranges'][-1]['label'], '2025-2029')
+        # A report with a new year adds its range automatically.
+        self.report(self.annual, 'Older', 2007)
+        keys = [r['key'] for r in self.client.get(reverse('pr_reports')).context['year_ranges']]
+        self.assertEqual(keys[0], '2005-2009')
+
+        filtered = self.client.get(reverse('pr_reports'), {
+            'category': 'quarterly-briefs', 'year': '2020-2024',
+        })
+        self.assertEqual(filtered.context['selected_category'], 'quarterly-briefs')
+        self.assertEqual(filtered.context['selected_year'], '2020-2024')
+        self.assertContains(filtered, 'data-category="quarterly-briefs"')
+        self.assertTrue(filtered.context['has_visible'])
+        # A range with no reports in the chosen category falls back to All.
+        other = self.client.get(reverse('pr_reports'), {
+            'category': 'quarterly-briefs', 'year': '2010-2014',
+        })
+        self.assertEqual(other.context['selected_year'], 'all')
+        self.assertNotContains(page, 'Draft')
+
+    def test_inactive_category_and_its_reports_are_hidden(self):
+        document = self.report(self.quarterly, 'Hidden Brief', 2024)
+        self.quarterly.is_active = False
+        self.quarterly.save()
+        page = self.client.get(reverse('pr_reports'))
+        self.assertNotContains(page, 'data-pr-category="quarterly-briefs"')
+        self.assertNotContains(page, 'Hidden Brief')
+        self.assertEqual(self.client.get(
+            reverse('pr_document_file', args=[document.pk, 'en', 'open'])
+        ).status_code, 404)
+
+
+class PRAnnualReportFeatureTests(TestCase):
+    """The dynamic "Annual Report <year>" block: one year, two names, two images."""
+
+    def setUp(self):
+        self.media_dir = tempfile.TemporaryDirectory()
+        self.media_override = override_settings(MEDIA_ROOT=self.media_dir.name)
+        self.media_override.enable()
+        self.user = get_user_model().objects.create_user(username='pr-feature', password='x')
+        Navbar.objects.create(name='PR')
+        self.url = reverse('pr_annual_report_edit')
+
+    def tearDown(self):
+        self.media_override.disable()
+        self.media_dir.cleanup()
+
+    def image(self, name, color):
+        data = io.BytesIO()
+        Image.new('RGB', (30, 20), color=color).save(data, format='PNG')
+        return SimpleUploadedFile(name, data.getvalue(), content_type='image/png')
+
+    def save(self, **changes):
+        feature = PRAnnualReportFeature.objects.get()
+        data = {
+            'year': feature.year,
+            'english_title': feature.english_title,
+            'arabic_title': feature.arabic_title,
+        }
+        data.update(changes)
+        return self.client.post(self.url, data)
+
+    def test_migration_creates_exactly_one_record_and_a_second_is_refused(self):
+        self.assertEqual(PRAnnualReportFeature.objects.count(), 1)
+        feature = PRAnnualReportFeature.objects.get()
+        self.assertEqual((feature.year, feature.english_title, feature.arabic_title), (2025, 'Annual Report', 'التقرير السنوي'))
+        from django.db import IntegrityError, transaction
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            PRAnnualReportFeature.objects.create(year=2030)
+
+    def test_dashboard_requires_login(self):
+        self.assertRedirects(self.client.get(self.url), f"{reverse('login')}?next={self.url}")
+
+    def test_dashboard_updates_year_titles_and_each_image_independently(self):
+        self.client.force_login(self.user)
+        form = self.client.get(self.url)
+        self.assertContains(form, 'name="english_image"')
+        self.assertContains(form, 'name="arabic_image"')
+        self.assertNotContains(form, 'english_image-clear')
+        self.assertNotContains(form, 'arabic_image-clear')
+
+        response = self.save(
+            year=2026,
+            english_title='Annual Report',
+            arabic_title='التقرير السنوي',
+            english_image=self.image('en.png', 'green'),
+            arabic_image=self.image('ar.png', 'red'),
+        )
+        self.assertRedirects(response, reverse('public_relations_management'))
+        feature = PRAnnualReportFeature.objects.get()
+        english, arabic = feature.english_image.name, feature.arabic_image.name
+        self.assertEqual(feature.year, 2026)
+
+        page = self.client.get(reverse('pr_reports'))
+        self.assertContains(page, 'Annual Report 2026')
+        self.assertContains(page, 'data-heading="التقرير السنوي 2026"')
+        self.assertNotContains(page, 'Annual Report 2025')
+        en_bytes = b''.join(self.client.get(reverse('pr_annual_report_image', args=['en'])).streaming_content)
+        ar_bytes = b''.join(self.client.get(reverse('pr_annual_report_image', args=['ar'])).streaming_content)
+        self.assertEqual(en_bytes, feature.english_image.open('rb').read())
+        self.assertEqual(ar_bytes, feature.arabic_image.open('rb').read())
+        self.assertNotEqual(en_bytes, ar_bytes)
+
+        # Replacing only the Arabic image keeps the English one, and vice versa.
+        self.save(arabic_image=self.image('ar2.png', 'blue'))
+        feature.refresh_from_db()
+        self.assertEqual(feature.english_image.name, english)
+        self.assertNotEqual(feature.arabic_image.name, arabic)
+        self.save(english_image=self.image('en2.png', 'yellow'))
+        feature.refresh_from_db()
+        self.assertNotEqual(feature.english_image.name, english)
+        self.assertTrue(feature.arabic_image.name.endswith('.png'))
+        # Saving without files keeps both images.
+        before = (feature.english_image.name, feature.arabic_image.name)
+        self.save(year=2027)
+        feature.refresh_from_db()
+        self.assertEqual((feature.english_image.name, feature.arabic_image.name), before)
+        self.assertEqual(feature.year, 2027)
+
+        self.assertEqual(self.save(year=25).status_code, 200)
+        self.assertEqual(self.save(english_image=SimpleUploadedFile('x.png', b'not an image')).status_code, 200)
+        self.assertEqual(PRAnnualReportFeature.objects.count(), 1)
+
+    def test_missing_image_is_handled_and_only_two_languages_exist(self):
+        page = self.client.get(reverse('pr_reports'))
+        # The temporary media folder has no files: no broken image, a message instead.
+        self.assertContains(page, 'Image not uploaded yet.')
+        self.assertEqual(page.content.decode().count('data-pr-feature-language='), 2)
+        self.assertEqual(self.client.get(reverse('pr_annual_report_image', args=['en'])).status_code, 404)
+        self.assertEqual(self.client.get(reverse('pr_annual_report_image', args=['fr'])).status_code, 404)
+
+
 class SectionPageDesignTests(TestCase):
     """Section pages restyled to the PDF design (pages 1, 4–7, 9)."""
 
@@ -1096,7 +1375,7 @@ class SectionPageDesignTests(TestCase):
         self.assertContains(response, 'consolidated-resource consolidated-resource-empty')
         self.assertNotContains(response, 'Hidden Child')
         self.assertNotContains(response, 'Inactive Top Item')
-        self.assertContains(response, 'css/site.css?v=10')
+        self.assertContains(response, 'css/site.css?v=18')
 
     def test_page_item_still_shows_its_content_and_resources(self):
         page_item = self.item('Governance, Risk, and Compliance', 'page')

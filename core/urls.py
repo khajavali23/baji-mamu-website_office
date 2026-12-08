@@ -35,6 +35,18 @@ urlpatterns = [
     ),
 
     path(
+        'public-relations/documents/<int:pk>/<str:language>/<str:mode>/',
+        views.pr_document_file,
+        name='pr_document_file',
+    ),
+
+    path(
+        'public-relations/annual-report/<str:language>/image/',
+        views.pr_annual_report_image,
+        name='pr_annual_report_image',
+    ),
+
+    path(
         'public-relations/documents/<int:pk>/cover/',
         views.pr_document_cover,
         name='pr_document_cover',
@@ -91,6 +103,12 @@ urlpatterns = [
         'dashboard/corporate-directory/',
         views.corporate_directory_management,
         name='corporate_directory_management'
+    ),
+
+    path(
+        'dashboard/public-relations/annual-report/',
+        views.pr_annual_report_edit,
+        name='pr_annual_report_edit',
     ),
 
     path(

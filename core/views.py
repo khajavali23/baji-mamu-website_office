@@ -13,6 +13,7 @@ import mimetypes
 from types import SimpleNamespace
 
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 
 from django.views.decorators.http import require_POST
@@ -95,45 +96,106 @@ def navbar_detail(request, pk):
     )
 
 
+def _pr_year_bucket(year):
+    start = (year // 5) * 5
+    return start, start + 4
+
+
+def _pr_feature_context():
+    """Data for the "Annual Report <year>" block, read from PRAnnualReportFeature."""
+    feature = PRAnnualReportFeature.objects.first()
+    if feature is None:
+        return None
+    version = int(feature.updated_at.timestamp())
+    languages = []
+    for code, label in (('en', 'English'), ('ar', 'Arabic')):
+        languages.append({
+            'code': code,
+            'label': label,
+            'heading': feature.heading(code),
+            'image_url': (
+                f"{reverse('pr_annual_report_image', args=[code])}?v={version}"
+                if feature.image_for(code) else ''
+            ),
+        })
+    return {'record': feature, 'languages': languages, 'initial': languages[0]}
+
+
+def pr_annual_report_image(request, language):
+    """The English or Arabic image of the Annual Report block, from media storage."""
+    feature = PRAnnualReportFeature.objects.first()
+    image = feature.image_for(language) if feature else None
+    if image is None:
+        raise Http404
+    return _serve_pr_file(image, as_attachment=False)
+
+
 def pr_reports(request):
     """Public Relations reports archive (PDF design page 8).
 
     /section/<PR pk>/ is the Public Relations landing page; its "Reports"
-    item links here. The protected download and cover URLs are unchanged.
+    item links here. Categories, five-year filters, covers and PDFs all come
+    from the database; ?category=<slug>&year=<start-end> pre-selects a view
+    so it survives a refresh. The "Annual Report <year>" block on the left
+    comes from the single PRAnnualReportFeature record (see _pr_feature_context).
     """
     navbar = get_object_or_404(Navbar, name='PR', is_active=True)
 
     categories = list(
-        PRDocumentCategory.objects.filter(
-            is_active=True,
-        ).order_by(
-            'order',
-            'name',
-        )
+        PRDocumentCategory.objects.filter(is_active=True).order_by('order', 'name')
     )
     documents = list(
         PRDocument.objects.filter(
             category__is_active=True,
             is_published=True,
-        ).select_related(
-            'category',
-        ).order_by(
-            'order',
-            '-publication_year',
-            'title',
+        ).select_related('category').order_by(
+            'category__order', 'category__name', 'order', '-publication_year', 'title',
         )
     )
 
-    years = [document.publication_year for document in documents]
-    first_year = min([2010, *years])
-    last_year = max([timezone.localdate().year, *years])
-    first_range = (first_year // 5) * 5
-    last_range = (last_year // 5) * 5
+    # Five-year ranges, generated only for years that actually have reports.
+    buckets = {}
+    for document in documents:
+        start, end = _pr_year_bucket(document.publication_year)
+        bucket = buckets.setdefault(start, {'start': start, 'end': end, 'categories': set()})
+        bucket['categories'].add(document.category.slug)
     year_ranges = [
-        {'start': year, 'end': year + 4}
-        for year in range(first_range, last_range + 1, 5)
+        {
+            'key': f"{buckets[start]['start']}-{buckets[start]['end']}",
+            'start': buckets[start]['start'],
+            'end': buckets[start]['end'],
+            'label': f"{buckets[start]['start']}-{buckets[start]['end']}",
+            'categories': sorted(buckets[start]['categories']),
+        }
+        for start in sorted(buckets)
     ]
-    selected_document = documents[0] if documents else None
+
+    slugs = [c.slug for c in categories]
+    selected_category = request.GET.get('category')
+    if selected_category not in slugs:
+        selected_category = slugs[0] if slugs else ''
+    selected_year = request.GET.get('year', 'all')
+    valid_years = {r['key']: r for r in year_ranges if selected_category in r['categories']}
+    if selected_year not in valid_years:
+        selected_year = 'all'
+
+    for document in documents:
+        pk = document.pk
+        if document.has_english_pdf:
+            document.open_url = reverse('pr_document_file', args=[pk, 'en', 'open'])
+            document.download_url = reverse('pr_document_file', args=[pk, 'en', 'download'])
+        elif document.has_arabic_pdf:
+            document.open_url = reverse('pr_document_file', args=[pk, 'ar', 'open'])
+            document.download_url = reverse('pr_document_file', args=[pk, 'ar', 'download'])
+        elif document.external_url:
+            document.open_url = document.external_url
+            document.download_url = ''
+        else:
+            document.open_url = document.download_url = ''
+        in_range = selected_year == 'all' or (
+            valid_years[selected_year]['start'] <= document.publication_year <= valid_years[selected_year]['end']
+        )
+        document.visible_initially = document.category.slug == selected_category and in_range
 
     return render(
         request,
@@ -143,7 +205,10 @@ def pr_reports(request):
             'categories': categories,
             'documents': documents,
             'year_ranges': year_ranges,
-            'selected_document': selected_document,
+            'selected_category': selected_category,
+            'selected_year': selected_year,
+            'has_visible': any(d.visible_initially for d in documents),
+            'feature': _pr_feature_context(),
             # The shared header marks a section active when
             # item.navbar_id matches it; this keeps "Public Relations"
             # highlighted without changing the header template.
@@ -163,8 +228,13 @@ def _serve_pr_file(file_field, *, as_attachment):
     if not file_field:
         raise Http404
     content_type = mimetypes.guess_type(file_field.name)[0]
+    try:
+        handle = file_field.open('rb')
+    except (FileNotFoundError, OSError):
+        # The record points at a file that is no longer on disk.
+        raise Http404
     return FileResponse(
-        file_field.open('rb'),
+        handle,
         as_attachment=as_attachment,
         filename=file_field.name.rsplit('/', 1)[-1],
         content_type=content_type or 'application/octet-stream',
@@ -184,6 +254,24 @@ def pr_document_download(request, pk):
     return _serve_pr_file(document.document_file, as_attachment=True)
 
 
+def pr_document_file(request, pk, language, mode):
+    """Open (inline) or download one language version of a report PDF."""
+    if language not in PRDocument.LANGUAGES or mode not in ('open', 'download'):
+        raise Http404
+    document = get_object_or_404(
+        PRDocument.objects.select_related('category'),
+        pk=pk,
+    )
+    if not _pr_resource_is_public(document) and not request.user.is_authenticated:
+        raise Http404
+    if language == 'en' and not document.document_file and document.external_url:
+        return redirect(document.external_url)
+    field = document.file_for(language)
+    if field is None:
+        raise Http404
+    return _serve_pr_file(field, as_attachment=(mode == 'download'))
+
+
 def pr_document_cover(request, pk):
     document = get_object_or_404(
         PRDocument.objects.select_related('category'),
@@ -198,13 +286,18 @@ def pr_protected_media(request, kind, storage_name):
     if kind == 'documents':
         stored_name = f'pr-documents/{storage_name}'
         document = PRDocument.objects.filter(
-            document_file=stored_name,
+            Q(document_file=stored_name) | Q(arabic_document_file=stored_name),
         ).select_related('category').first()
         if document:
             if not _pr_resource_is_public(document):
                 if not request.user.is_authenticated:
                     raise Http404
-            return _serve_pr_file(document.document_file, as_attachment=True)
+            field = (
+                document.document_file
+                if document.document_file.name == stored_name
+                else document.arabic_document_file
+            )
+            return _serve_pr_file(field, as_attachment=True)
     elif kind == 'covers':
         stored_name = f'pr-covers/{storage_name}'
         document = PRDocument.objects.filter(
@@ -610,8 +703,41 @@ def public_relations_management(request):
                 is_published=True,
                 category__is_active=True,
             ).count(),
+            'categories': PRDocumentCategory.objects.annotate(
+                report_total=Count('documents', distinct=True),
+                report_active=Count(
+                    'documents',
+                    filter=Q(documents__is_published=True),
+                    distinct=True,
+                ),
+            ).order_by('order', 'name'),
+            'feature': PRAnnualReportFeature.objects.first(),
         }
     )
+
+
+@login_required
+def pr_annual_report_edit(request):
+    """Edit the single "Annual Report <year>" record (year, two names, two images)."""
+    feature = PRAnnualReportFeature.objects.first()
+    if request.method == 'POST':
+        form = PRAnnualReportFeatureForm(request.POST, request.FILES, instance=feature)
+        if form.is_valid():
+            saved = form.save()
+            log(request, 'updated' if feature else 'created', saved)
+            messages.success(request, 'Annual Report section saved successfully.')
+            return redirect('public_relations_management')
+    else:
+        form = PRAnnualReportFeatureForm(
+            instance=feature,
+            initial=None if feature else {'year': timezone.now().year},
+        )
+    return render(request, 'dashboard/form.html', {
+        'form': form,
+        'object': feature,
+        'title': 'Annual Report section',
+        'cancel_url': reverse('public_relations_management'),
+    })
 
 
 @login_required
@@ -1280,7 +1406,11 @@ def resource_list(request, key):
         )
         items = items.select_related('department__structure')
     elif key == 'pr_documents':
-        items = items.select_related('category')
+        items = items.select_related('category').order_by(
+            'category__order', 'category__name', 'order', '-publication_year', 'title'
+        )
+    elif key == 'pr_document_categories':
+        items = items.prefetch_related('documents')
 
     return render(
         request,
@@ -1295,9 +1425,9 @@ def resource_list(request, key):
                     if key == 'organization_departments'
                     else 'Manage subdepartments and their parent departments.'
                     if key == 'organization_subdepartments'
-                    else 'Manage PR categories and their display order.'
+                    else 'Each active category is a tab on the Public Relations reports page. Lower display order comes first.'
                     if key == 'pr_document_categories'
-                    else 'Manage report metadata, covers, PDF files, external URLs and publication status.'
+                    else 'Each active report appears under its category on the website. Upload a cover image and an English and/or Arabic PDF.'
                     if key == 'pr_documents'
                     else 'Database-managed resources.'
                 ),

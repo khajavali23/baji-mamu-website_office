@@ -959,6 +959,11 @@ td strong, .cell-title strong { color: var(--ink); font-weight: 600; }
 .badge.type-image, .badge.t-image { background: #efeafd; color: #5a3aa8; }
 .badge.type-link, .badge.t-link { background: #e6f1fb; color: #1e5b8c; }
 .badge.type-email, .badge.t-email { background: #e4f3ef; color: #12604f; }
+
+/* Public Relations archive rows */
+.pr-row-title { display: inline-flex; align-items: center; gap: 12px; }
+.pr-thumb { width: 40px; height: 52px; flex: 0 0 40px; object-fit: cover; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
+.lang-chip { display: inline-block; margin-right: 4px; padding: 1px 7px; border-radius: 999px; background: var(--brand-50); color: var(--brand-700); font-size: 11px; font-weight: 700; letter-spacing: .03em; }
 .badge.t-child { background: #eef1f0; color: #3e4d47; }
 .badge.t-page { background: #fff3dc; color: #7a5300; }
 .badge.t-url { background: #e6f1fb; color: #1e5b8c; }

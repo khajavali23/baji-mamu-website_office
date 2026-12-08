@@ -212,7 +212,24 @@ class SubdepartmentForm(Base):
 class PRDocumentCategoryForm(Base):
     class Meta:
         model = PRDocumentCategory
-        fields = ['name', 'order', 'is_active']
+        fields = ['name', 'slug', 'description', 'order', 'is_active']
+        labels = {'order': 'Display order', 'is_active': 'Active (shown as a tab on the website)'}
+        help_texts = {
+            'order': 'Lower numbers appear first in the category tabs.',
+            'description': 'Optional. Internal note or short description of this category.',
+        }
+        widgets = {'description': forms.Textarea(attrs={'rows': 3})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['slug'].required = False
+
+    def clean_slug(self):
+        slug = self.cleaned_data.get('slug') or ''
+        if not slug:
+            name = self.cleaned_data.get('name') or self.data.get('name') or ''
+            slug = unique_pr_category_slug(name, exclude_pk=self.instance.pk)
+        return slug
 
 
 class PRDocumentForm(Base):
@@ -231,9 +248,15 @@ class PRDocumentForm(Base):
         ),
     )
     document_file = forms.FileField(
-        label='PDF file',
+        label='English PDF',
         required=False,
-        help_text='Upload a PDF up to 25 MB, or provide an external HTTP/HTTPS URL.',
+        help_text='Optional. PDF up to 25 MB. Shown as the "English" option on the website.',
+        widget=forms.ClearableFileInput(attrs={'accept': '.pdf,application/pdf'}),
+    )
+    arabic_document_file = forms.FileField(
+        label='Arabic PDF',
+        required=False,
+        help_text='Optional. PDF up to 25 MB. Shown as the "Arabic" option on the website.',
         widget=forms.ClearableFileInput(attrs={'accept': '.pdf,application/pdf'}),
     )
 
@@ -243,12 +266,28 @@ class PRDocumentForm(Base):
             'category',
             'title',
             'publication_year',
+            'description',
             'cover_image',
             'document_file',
+            'arabic_document_file',
             'external_url',
             'order',
             'is_published',
         ]
+        labels = {
+            'publication_year': 'Publication year',
+            'external_url': 'External English link (instead of an English PDF)',
+            'order': 'Display order',
+            'is_published': 'Active (shown on the website)',
+        }
+        help_texts = {
+            'external_url': 'Optional. Use only when the English report is hosted elsewhere; leave empty if you upload an English PDF.',
+            'order': 'Lower numbers appear first in the report grid.',
+        }
+        widgets = {
+            'description': forms.Textarea(attrs={'rows': 3}),
+            'publication_year': forms.NumberInput(attrs={'min': 1900, 'max': 2100, 'step': 1, 'placeholder': 'e.g. 2025'}),
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -265,8 +304,8 @@ class PRDocumentForm(Base):
             raise ValidationError('The report cover image must be 8 MB or smaller.')
         return image
 
-    def clean_document_file(self):
-        uploaded_file = self.cleaned_data.get('document_file')
+    @staticmethod
+    def _validate_pdf(uploaded_file):
         if isinstance(uploaded_file, UploadedFile):
             if uploaded_file.size > 25 * 1024 * 1024:
                 raise ValidationError('The PDF file must be 25 MB or smaller.')
@@ -278,11 +317,58 @@ class PRDocumentForm(Base):
                 raise ValidationError('The uploaded file is not a valid PDF.')
         return uploaded_file
 
+    def clean_document_file(self):
+        return self._validate_pdf(self.cleaned_data.get('document_file'))
+
+    def clean_arabic_document_file(self):
+        return self._validate_pdf(self.cleaned_data.get('arabic_document_file'))
+
+    def clean_publication_year(self):
+        year = self.cleaned_data.get('publication_year')
+        if year is not None and not 1900 <= year <= 2100:
+            raise ValidationError('Enter a four-digit publication year between 1900 and 2100.')
+        return year
+
     def clean(self):
         cleaned_data = super().clean()
         if cleaned_data.get('document_file') and cleaned_data.get('external_url'):
             self.add_error(
                 'external_url',
-                'Use either an uploaded PDF or an external URL, not both.',
+                'Use either an English PDF or an external English link, not both.',
             )
         return cleaned_data
+
+
+class PRAnnualReportFeatureForm(Base):
+    """The "Annual Report <year>" block: one year, two names, exactly two images.
+
+    Images can only be replaced, never cleared by accident: leaving a file
+    input empty keeps the image that is already stored.
+    """
+
+    class Meta:
+        model = PRAnnualReportFeature
+        fields = ['year', 'english_title', 'english_image', 'arabic_title', 'arabic_image']
+        widgets = {
+            'year': forms.NumberInput(attrs={'min': 1900, 'max': 2100}),
+            'english_image': forms.FileInput(attrs={'accept': 'image/*'}),
+            'arabic_image': forms.FileInput(attrs={'accept': 'image/*'}),
+            'arabic_title': forms.TextInput(attrs={'dir': 'rtl', 'lang': 'ar'}),
+        }
+        help_texts = {
+            'english_image': 'Shown when the English tab is selected (maximum 8 MB). Leave empty to keep the current image.',
+            'arabic_image': 'Shown when the Arabic tab is selected (maximum 8 MB). Leave empty to keep the current image.',
+        }
+
+    def _check_size(self, name):
+        image = self.cleaned_data.get(name)
+        if isinstance(image, UploadedFile) and image.size > 8 * 1024 * 1024:
+            raise ValidationError('The image must be 8 MB or smaller.')
+        return image
+
+    def clean_english_image(self):
+        return self._check_size('english_image')
+
+    def clean_arabic_image(self):
+        return self._check_size('arabic_image')
+

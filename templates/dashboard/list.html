@@ -97,7 +97,7 @@
 
                             {% elif kind == 'pr_document' %}
 
-                                {{ x.title }}
+                                <span class="pr-row-title">{% if x.cover_image %}<img class="pr-thumb" src="{% url 'pr_document_cover' x.pk %}" alt="" loading="lazy">{% endif %}<span>{{ x.title }}</span></span>
 
                             {% else %}
 
@@ -151,13 +151,17 @@
 
                         {% elif kind == 'pr_document_category' %}
 
-                            Display order {{ x.order }}
+                            {% with n=x.documents.count %}{{ n }} report{{ n|pluralize }}{% endwith %} · Display order {{ x.order }}
+                            <small class="cell-sub">Address: ?category={{ x.slug }}{% if x.description %} · {{ x.description|truncatechars:60 }}{% endif %}</small>
 
                         {% elif kind == 'pr_document' %}
 
-                            {{ x.category.name }} · {{ x.publication_year }} ·
-                            {% if x.document_file %}PDF{% elif x.external_url %}External URL{% else %}No source{% endif %} ·
-                            Order {{ x.order }}
+                            {{ x.category.name }} · {{ x.publication_year }} · Order {{ x.order }}
+                            <small class="cell-sub">
+                                {% if x.document_file %}<span class="lang-chip">EN PDF</span>{% elif x.external_url %}<span class="lang-chip">EN link</span>{% endif %}
+                                {% if x.arabic_document_file %}<span class="lang-chip">AR PDF</span>{% endif %}
+                                {% if not x.document_file and not x.external_url and not x.arabic_document_file %}No PDF attached yet{% endif %}
+                            </small>
 
                         {% else %}
 
@@ -219,7 +223,7 @@
                         {% elif kind == 'pr_document' %}
 
                             <span class="badge {% if x.is_published %}ok{% endif %}">
-                                {{ x.is_published|yesno:"PUBLISHED,UNPUBLISHED" }}
+                                {{ x.is_published|yesno:"ACTIVE,INACTIVE" }}
                             </span>
 
                         {% else %}
@@ -283,7 +287,7 @@
                         <form
                             method="post"
                             action="{% url delete_name x.pk %}"
-                            onsubmit="return confirm('Delete this item?')"
+                            onsubmit="return confirm('{% if kind == 'pr_document' %}Delete the report \u201c{{ x.title|escapejs }}\u201d ({{ x.publication_year }})? It will be removed from the Public Relations archive.{% elif kind == 'pr_document_category' %}Delete the category \u201c{{ x.name|escapejs }}\u201d? Categories that still contain reports cannot be deleted.{% else %}Delete this item?{% endif %}')"
                         >
 
                             {% csrf_token %}

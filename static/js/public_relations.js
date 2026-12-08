@@ -1,152 +1,130 @@
+/*
+ * Public Relations reports archive.
+ * The page is rendered from the database; this script only shows and hides
+ * the report tiles the server rendered, by category and five-year range.
+ * The current view is kept in the address (?category=&year=) so a refresh
+ * keeps it. The "Annual Report" block switches between its English and
+ * Arabic versions; it is not affected by the category and year filters.
+ */
 document.addEventListener('DOMContentLoaded', () => {
-    const categoryTabs = Array.from(
-        document.querySelectorAll('[data-pr-category]')
-    );
-    const yearFilters = Array.from(
-        document.querySelectorAll('[data-pr-year]')
-    );
-    const cards = Array.from(document.querySelectorAll('[data-pr-card]'));
-    const selectedTitle = document.getElementById('pr-selected-title');
-    const selectedMeta = document.getElementById('pr-selected-meta');
-    const selectedCover = document.getElementById('pr-selected-cover-image');
-    const selectedAction = document.getElementById('pr-selected-action');
-    const selectedActionLabel = document.getElementById(
-        'pr-selected-action-label'
-    );
-    const selectedDetails = document.getElementById('pr-selected-details');
-    const selectedEmpty = document.getElementById('pr-selected-empty');
-    const noResults = document.getElementById('pr-no-results');
-
-    if (!categoryTabs.length || !cards.length || !selectedTitle) {
+    const root = document.querySelector('[data-pr-archive]');
+    if (!root) {
         return;
     }
 
-    let activeCategory = categoryTabs[0].dataset.prCategory;
-    let activeYear = 'all';
-    let selectedCard = null;
-
-    const updateAction = (card) => {
-        if (!selectedAction) {
-            return;
-        }
-
-        const url = card.dataset.url;
-        const external = card.dataset.external === 'true';
-        selectedAction.hidden = !url;
-        if (!url) {
-            selectedAction.removeAttribute('href');
-            selectedAction.removeAttribute('target');
-            selectedAction.removeAttribute('rel');
-            return;
-        }
-
-        selectedAction.href = url;
-        if (external) {
-            selectedAction.target = '_blank';
-            selectedAction.rel = 'noopener noreferrer';
-        } else {
-            selectedAction.removeAttribute('target');
-            selectedAction.removeAttribute('rel');
-        }
-
-        selectedAction.querySelector('i').className = (
-            external
-                ? 'fa-solid fa-arrow-up-right-from-square'
-                : 'fa-solid fa-download'
-        );
-        selectedActionLabel.textContent = (
-            external ? 'Open document' : 'Download document'
-        );
-    };
-
-    const selectDocument = (card) => {
-        selectedCard = card;
-        selectedDetails.hidden = false;
-        selectedEmpty.hidden = true;
-        cards.forEach((candidate) => {
-            const button = candidate.querySelector('[data-pr-select]');
-            button.setAttribute('aria-pressed', String(candidate === card));
-        });
-
-        selectedTitle.textContent = card.dataset.title;
-        selectedMeta.textContent = (
-            `${card.dataset.categoryName} · ${card.dataset.year}`
-        );
-        selectedCover.src = card.querySelector('[data-pr-select] img').src;
-        selectedCover.alt = `${card.dataset.title} cover`;
-        updateAction(card);
-    };
-
-    const filterCards = () => {
-        const [yearStart, yearEnd] = activeYear === 'all'
-            ? []
-            : activeYear.split(':').map(Number);
-
-        const visibleCards = cards.filter((card) => {
-            const categoryMatches = card.dataset.category === activeCategory;
-            const year = Number(card.dataset.year);
-            const yearMatches = activeYear === 'all'
-                || (year >= yearStart && year <= yearEnd);
-            const visible = categoryMatches && yearMatches;
-            card.hidden = !visible;
-            return visible;
-        });
-
-        if (noResults) {
-            noResults.hidden = visibleCards.length > 0;
-        }
-
-        if (
-            visibleCards.length
-            && (!selectedCard || !visibleCards.includes(selectedCard))
-        ) {
-            selectDocument(visibleCards[0]);
-        } else if (!visibleCards.length) {
-            selectedCard = null;
-            selectedDetails.hidden = true;
-            selectedEmpty.hidden = false;
-        }
-    };
-
-    categoryTabs.forEach((tab) => {
-        tab.addEventListener('click', () => {
-            activeCategory = tab.dataset.prCategory;
-            activeYear = 'all';
-            categoryTabs.forEach((candidate) => {
-                const active = candidate === tab;
-                candidate.classList.toggle('is-active', active);
-                candidate.setAttribute('aria-selected', String(active));
+    // "Annual Report <year>" block: switch heading and image between the
+    // English and Arabic versions stored in the database.
+    const feature = root.querySelector('[data-pr-feature]');
+    if (feature) {
+        const languageTabs = [...feature.querySelectorAll('[data-pr-feature-language]')];
+        const heading = feature.querySelector('#pr-feature-title span');
+        const image = feature.querySelector('#pr-feature-image');
+        const missing = feature.querySelector('#pr-feature-missing');
+        languageTabs.forEach((tab) => tab.addEventListener('click', () => {
+            languageTabs.forEach((other) => {
+                const on = other === tab;
+                other.classList.toggle('is-active', on);
+                other.setAttribute('aria-selected', String(on));
             });
-            yearFilters.forEach((filter) => {
-                const active = filter.dataset.prYear === 'all';
-                filter.classList.toggle('is-active', active);
-                filter.setAttribute('aria-pressed', String(active));
-            });
-            filterCards();
-        });
-    });
-
-    yearFilters.forEach((filter) => {
-        filter.addEventListener('click', () => {
-            activeYear = filter.dataset.prYear;
-            yearFilters.forEach((candidate) => {
-                const active = candidate === filter;
-                candidate.classList.toggle('is-active', active);
-                candidate.setAttribute('aria-pressed', String(active));
-            });
-            filterCards();
-        });
-    });
-
-    document.addEventListener('click', (event) => {
-        const selectButton = event.target.closest('[data-pr-select]');
-        if (selectButton) {
-            const card = selectButton.closest('[data-pr-card]');
-            if (card && !card.hidden) {
-                selectDocument(card);
+            heading.textContent = tab.dataset.heading;
+            image.hidden = !tab.dataset.image;
+            missing.hidden = Boolean(tab.dataset.image);
+            if (tab.dataset.image) {
+                image.src = tab.dataset.image;
+                image.alt = tab.dataset.heading;
+            } else {
+                image.removeAttribute('src');
             }
+        }));
+    }
+
+    const tabs = [...root.querySelectorAll('[data-pr-category]')];
+    const yearButtons = [...root.querySelectorAll('[data-pr-year]')];
+    const cards = [...root.querySelectorAll('[data-pr-card]')];
+    const noResults = document.getElementById('pr-no-results');
+    if (!tabs.length) {
+        return;
+    }
+
+    const state = {
+        category: (tabs.find((t) => t.classList.contains('is-active')) || tabs[0]).dataset.prCategory,
+        year: (yearButtons.find((b) => b.classList.contains('is-active')) || { dataset: { prYear: 'all' } }).dataset.prYear,
+    };
+    const yearButton = (key) => yearButtons.find((b) => b.dataset.prYear === key);
+
+    const inYear = (card) => {
+        if (state.year === 'all') {
+            return true;
         }
+        const button = yearButton(state.year);
+        const year = Number(card.dataset.year);
+        return Boolean(button) && year >= Number(button.dataset.start) && year <= Number(button.dataset.end);
+    };
+
+    const apply = () => {
+        tabs.forEach((tab) => {
+            const on = tab.dataset.prCategory === state.category;
+            tab.classList.toggle('is-active', on);
+            tab.setAttribute('aria-selected', String(on));
+        });
+
+        // Only offer the ranges that contain reports in this category.
+        yearButtons.forEach((button) => {
+            if (button.dataset.prYear !== 'all') {
+                button.hidden = !button.dataset.categories.includes(` ${state.category} `);
+            }
+        });
+        const current = yearButton(state.year);
+        if (!current || current.hidden) {
+            state.year = 'all';
+        }
+        yearButtons.forEach((button) => {
+            const on = button.dataset.prYear === state.year;
+            button.classList.toggle('is-active', on);
+            button.setAttribute('aria-pressed', String(on));
+        });
+
+        let shown = 0;
+        cards.forEach((card) => {
+            const show = card.dataset.category === state.category && inYear(card);
+            card.hidden = !show;
+            shown += show ? 1 : 0;
+        });
+        noResults.hidden = shown > 0;
+        noResults.querySelector('p').textContent = state.year === 'all'
+            ? 'No reports have been published in this category yet.'
+            : 'No reports in this category for the selected years.';
+
+        const next = new URLSearchParams({ category: state.category });
+        if (state.year !== 'all') {
+            next.set('year', state.year);
+        }
+        window.history.replaceState(null, '', `${window.location.pathname}?${next}`);
+    };
+
+    tabs.forEach((tab) => tab.addEventListener('click', () => {
+        state.category = tab.dataset.prCategory;
+        apply();
+    }));
+
+    yearButtons.forEach((button) => button.addEventListener('click', () => {
+        state.year = button.dataset.prYear;
+        apply();
+    }));
+
+    // Arrow keys move between category tabs, as expected for a tab list.
+    root.querySelector('.pr-category-tabs').addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') {
+            return;
+        }
+        const index = tabs.indexOf(document.activeElement);
+        if (index < 0) {
+            return;
+        }
+        const next = tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+        next.focus();
+        next.click();
     });
 
-    filterCards();
+    apply();
 });

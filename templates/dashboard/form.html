@@ -92,6 +92,19 @@
                 </div>
             {% endif %}
 
+            {% if field.name == 'english_image' or field.name == 'arabic_image' %}
+                {% if title == 'Annual Report section' %}
+                    <div class="section-image-preview">
+                        {% if field.value %}
+                            <img src="{% if field.name == 'english_image' %}{% url 'pr_annual_report_image' 'en' %}{% else %}{% url 'pr_annual_report_image' 'ar' %}{% endif %}?v={{ object.updated_at|date:'U' }}" alt="Current {% if field.name == 'english_image' %}English{% else %}Arabic{% endif %} report image">
+                            <span>Current {% if field.name == 'english_image' %}English{% else %}Arabic{% endif %} image · {{ field.value.name }}</span>
+                        {% else %}
+                            <span>No {% if field.name == 'english_image' %}English{% else %}Arabic{% endif %} image uploaded yet.</span>
+                        {% endif %}
+                    </div>
+                {% endif %}
+            {% endif %}
+
             {% if field.help_text %}
                 <small>{{ field.help_text }}</small>
             {% endif %}
@@ -110,7 +123,7 @@
 
         <a
             class="secondary"
-            href="{% url 'navigation_list' %}"
+            href="{% if cancel_url %}{{ cancel_url }}{% else %}{% url 'navigation_list' %}{% endif %}"
         >
             Cancel
         </a>
