@@ -20,16 +20,22 @@ from .forms import (
     SubdepartmentForm,
 )
 from .models import (
+    ActivityLog,
     Banner,
+    BannerButton,
     Department,
     DirectoryEmployee,
     Navbar,
     NavigationDocument,
+    NavigationImage,
     NavigationItem,
     NavigationLink,
     NavigationPage,
     News,
     OrganizationStructure,
+    PageDocument,
+    PageImage,
+    PageLink,
     PRDocument,
     PRDocumentCategory,
     Subdepartment,
@@ -695,11 +701,12 @@ class PublicRelationsArchiveTests(TestCase):
             is_published=published,
         )
 
-    def test_pr_navigation_uses_archive_and_preserves_existing_resources(self):
+    def test_pr_section_is_landing_page_and_reports_item_opens_archive(self):
         reports = NavigationItem.objects.create(
             navbar=self.navbar,
             name='Reports',
             item_type='link',
+            order=3,
         )
         NavigationLink.objects.create(
             navigation_item=reports,
@@ -710,6 +717,7 @@ class PublicRelationsArchiveTests(TestCase):
             navbar=self.navbar,
             name='Newsletter',
             item_type='document',
+            order=2,
         )
         NavigationDocument.objects.create(
             navigation_item=newsletter,
@@ -721,22 +729,55 @@ class PublicRelationsArchiveTests(TestCase):
             reverse('navbar_detail', args=[self.navbar.pk])
         )
 
-        self.assertTemplateUsed(response, 'frontend/public_relations.html')
-        self.assertContains(response, 'Public Relations')
-        self.assertContains(response, 'Annual Reports')
-        self.assertContains(response, 'Quarterly Briefs')
-        self.assertContains(response, 'Financial Statements')
-        self.assertContains(response, 'Other Public Relations resources')
-        self.assertContains(response, 'Newsletter')
+        # /section/<PR>/ is now the landing page (PDF page 7).
+        self.assertTemplateUsed(response, 'frontend/navigation_section.html')
+        self.assertTemplateNotUsed(response, 'frontend/public_relations.html')
         self.assertContains(
             response,
-            reverse('navigation_detail', args=[reports.pk]),
+            '<h1 id="navbar-section-title">Public Relations</h1>',
+            html=True,
         )
+        self.assertContains(response, 'Newsletter')
+        self.assertContains(response, newsletter.navigation_document.document.url)
         self.assertContains(response, 'class="nav-group is-active"')
-        self.assertNotContains(response, 'Annual Report 2025')
+        # The "Reports" item opens the archive instead of its stored link.
+        self.assertContains(response, f'href="{reverse("pr_reports")}"')
+        self.assertNotContains(response, 'https://example.com/reports')
         self.assertNotContains(response, 'pr-document-card')
-        self.assertNotContains(response, 'data-pr-language')
-        self.assertNotContains(response, 'pr-language-button')
+
+        archive = self.client.get(reverse('pr_reports'))
+        self.assertEqual(reverse('pr_reports'), '/public-relations/reports/')
+        self.assertTemplateUsed(archive, 'frontend/public_relations.html')
+        self.assertContains(archive, 'Annual Reports')
+        self.assertContains(archive, 'Quarterly Briefs')
+        self.assertContains(archive, 'Financial Statements')
+        # "Public Relations" stays highlighted in the shared header.
+        self.assertContains(archive, 'class="nav-group is-active"')
+        self.assertNotContains(archive, 'Other Public Relations resources')
+        self.assertNotContains(archive, 'Annual Report 2025')
+        self.assertNotContains(archive, 'data-pr-language')
+        self.assertNotContains(archive, 'pr-language-button')
+
+    def test_reports_archive_requires_an_active_pr_navbar(self):
+        self.navbar.is_active = False
+        self.navbar.save()
+        self.assertEqual(self.client.get(reverse('pr_reports')).status_code, 404)
+
+    def test_reports_item_outside_pr_navbar_keeps_its_own_link(self):
+        other = Navbar.objects.create(name='GRC')
+        reports = NavigationItem.objects.create(
+            navbar=other,
+            name='Reports',
+            item_type='link',
+        )
+        NavigationLink.objects.create(
+            navigation_item=reports,
+            name='Reports',
+            url='https://example.com/grc-reports',
+        )
+        response = self.client.get(reverse('navbar_detail', args=[other.pk]))
+        self.assertContains(response, 'https://example.com/grc-reports')
+        self.assertNotContains(response, f'href="{reverse("pr_reports")}"')
 
     def test_dashboard_manages_documents_with_single_sources(self):
         management_url = reverse('public_relations_management')
@@ -844,9 +885,7 @@ class PublicRelationsArchiveTests(TestCase):
             is_published=True,
         )
 
-        response = self.client.get(
-            reverse('navbar_detail', args=[self.navbar.pk])
-        )
+        response = self.client.get(reverse('pr_reports'))
         self.assertContains(response, document.title)
         self.assertContains(response, external_document.title)
         self.assertContains(response, no_source_document.title)
@@ -995,3 +1034,282 @@ class PublicRelationsArchiveTests(TestCase):
         )
         self.assertFalse(both_sources_form.is_valid())
         self.assertIn('external_url', both_sources_form.errors)
+
+
+def _png(name='image.png', color='green'):
+    image_bytes = io.BytesIO()
+    Image.new('RGB', (40, 30), color=color).save(image_bytes, format='PNG')
+    return SimpleUploadedFile(name, image_bytes.getvalue(), content_type='image/png')
+
+
+def _pdf(name='file.pdf'):
+    return SimpleUploadedFile(name, b'%PDF-1.4 test', content_type='application/pdf')
+
+
+class SectionPageDesignTests(TestCase):
+    """Section pages restyled to the PDF design (pages 1, 4–7, 9)."""
+
+    def setUp(self):
+        self.media_dir = tempfile.TemporaryDirectory()
+        self.media_override = override_settings(MEDIA_ROOT=self.media_dir.name)
+        self.media_override.enable()
+        self.navbar = Navbar.objects.create(name='Human Resources', image=_png())
+
+    def tearDown(self):
+        self.media_override.disable()
+        self.media_dir.cleanup()
+
+    def item(self, name, item_type, parent=None, **kwargs):
+        return NavigationItem.objects.create(
+            navbar=self.navbar, parent=parent, name=name, item_type=item_type, **kwargs
+        )
+
+    def test_rows_groups_and_every_item_type_render(self):
+        group = self.item('HR Operations', 'child', order=1)
+        link = self.item('Recruitment Request', 'link', parent=group)
+        NavigationLink.objects.create(
+            navigation_item=link, name='Recruitment', url='https://example.com/recruit'
+        )
+        self.item('Hidden Child', 'link', parent=group, is_active=False)
+        document = self.item('HR Queries', 'document', order=2)
+        NavigationDocument.objects.create(
+            navigation_item=document, name='Queries', document=_pdf('queries.pdf')
+        )
+        image = self.item('Org Poster', 'image', order=3)
+        NavigationImage.objects.create(
+            navigation_item=image, name='Poster', image=_png('poster.png')
+        )
+        url_item = self.item('Explore', 'url', order=4)
+        self.item('Not Configured Yet', 'link', order=5)
+        self.item('Inactive Top Item', 'link', order=6, is_active=False)
+
+        response = self.client.get(reverse('navbar_detail', args=[self.navbar.pk]))
+
+        self.assertTemplateUsed(response, 'frontend/navigation_section.html')
+        self.assertContains(response, '<span class="consolidated-section-eyebrow">Arab Invest Intranet</span>', html=True)
+        self.assertContains(response, f'src="{self.navbar.image.url}"')
+        self.assertContains(response, '<details class="consolidated-group">')
+        self.assertContains(response, 'https://example.com/recruit')
+        self.assertContains(response, document.navigation_document.document.url)
+        self.assertContains(response, image.navigation_image.image.url)
+        self.assertContains(response, reverse('navigation_detail', args=[url_item.pk]))
+        self.assertContains(response, 'consolidated-resource consolidated-resource-empty')
+        self.assertNotContains(response, 'Hidden Child')
+        self.assertNotContains(response, 'Inactive Top Item')
+        self.assertContains(response, 'css/site.css?v=10')
+
+    def test_page_item_still_shows_its_content_and_resources(self):
+        page_item = self.item('Governance, Risk, and Compliance', 'page')
+        page = NavigationPage.objects.create(
+            navigation_item=page_item, heading='GRC', content='Policy overview text'
+        )
+        PageDocument.objects.create(page=page, name='Board Code of Conduct', document=_pdf())
+        PageLink.objects.create(page=page, name='StarCompliance', url='https://example.com/star')
+
+        response = self.client.get(reverse('navbar_detail', args=[self.navbar.pk]))
+
+        self.assertContains(response, 'consolidated-group consolidated-page-group')
+        self.assertContains(response, 'Policy overview text')
+        self.assertContains(response, 'Board Code of Conduct')
+        self.assertContains(response, 'https://example.com/star')
+
+    def test_section_without_image_has_no_image_element(self):
+        self.navbar.image.delete(save=True)
+        response = self.client.get(reverse('navbar_detail', args=[self.navbar.pk]))
+        self.assertNotContains(response, 'consolidated-section-image')
+
+
+class DashboardScreensTests(TestCase):
+    """Every CMS list, create and edit screen loads, and every delete works."""
+
+    def setUp(self):
+        self.media_dir = tempfile.TemporaryDirectory()
+        self.media_override = override_settings(MEDIA_ROOT=self.media_dir.name)
+        self.media_override.enable()
+        self.user = get_user_model().objects.create_user(username='editor', password='pw')
+        self.client.force_login(self.user)
+        self.objects = self.make_objects()
+
+    def tearDown(self):
+        self.media_override.disable()
+        self.media_dir.cleanup()
+
+    def make_objects(self, suffix=''):
+        navbar = Navbar.objects.create(name=f'Section{suffix}')
+        group = NavigationItem.objects.create(navbar=navbar, name=f'Group{suffix}', item_type='child')
+        page_item = NavigationItem.objects.create(navbar=navbar, name=f'Page{suffix}', item_type='page')
+        page = NavigationPage.objects.create(navigation_item=page_item, heading=f'Heading{suffix}')
+        doc_item = NavigationItem.objects.create(navbar=navbar, name=f'Doc{suffix}', item_type='document')
+        link_item = NavigationItem.objects.create(navbar=navbar, name=f'Link{suffix}', item_type='link')
+        image_item = NavigationItem.objects.create(navbar=navbar, name=f'Img{suffix}', item_type='image')
+        banner = Banner.objects.create(title=f'Banner{suffix}')
+        structure = OrganizationStructure.objects.order_by('order', 'pk').first()
+        department = Department.objects.create(structure=structure, name=f'Dept{suffix}')
+        category = PRDocumentCategory.objects.create(name=f'Category{suffix}')
+        return {
+            'navbar': navbar,
+            'navigation': group,
+            'page': page,
+            'banner': banner,
+            'banner_button': BannerButton.objects.create(
+                banner=banner, text='Go', button_type='url', url='https://example.com'
+            ),
+            'news': News.objects.create(heading=f'News{suffix}', paragraph='Text', date=date(2025, 1, 1)),
+            'directory_employees': DirectoryEmployee.objects.create(
+                name=f'Employee{suffix}', extension=f'9{len(suffix)}1'
+            ),
+            'organization_departments': department,
+            'organization_subdepartments': Subdepartment.objects.create(
+                department=department, name=f'Sub{suffix}'
+            ),
+            'pr_document_categories': category,
+            'pr_documents': PRDocument.objects.create(
+                category=category, title=f'Report{suffix}', publication_year=2024,
+                cover_image=_png('cover.png'), document_file=_pdf('report.pdf'),
+            ),
+            'page_documents': PageDocument.objects.create(page=page, name='PD', document=_pdf()),
+            'page_links': PageLink.objects.create(page=page, name='PL', url='https://example.com'),
+            'page_images': PageImage.objects.create(page=page, name='PI', image=_png()),
+            'navigation_documents': NavigationDocument.objects.create(
+                navigation_item=doc_item, name='ND', document=_pdf()
+            ),
+            'navigation_links': NavigationLink.objects.create(
+                navigation_item=link_item, name='NL', url='https://example.com'
+            ),
+            'navigation_images': NavigationImage.objects.create(
+                navigation_item=image_item, name='NI', image=_png()
+            ),
+        }
+
+    def assertLoads(self, url):
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, url)
+
+    def test_every_list_create_and_edit_screen_loads(self):
+        o = self.objects
+        for name in [
+            'dashboard', 'corporate_directory_management', 'public_relations_management',
+            'organization_structure_management', 'organization_structure_edit', 'search',
+            'navbars', 'navbar_add', 'navigation_list', 'navigation_add', 'page_list', 'page_add',
+            'banner_list', 'banner_add', 'news_list', 'news_add', 'profile', 'settings',
+        ]:
+            self.assertLoads(reverse(name))
+        self.assertLoads(reverse('search') + '?q=Section')
+        self.assertLoads(reverse('banner_list') + '?placement=corporate_directory')
+        self.assertLoads(reverse('news_list') + '?placement=corporate_directory')
+        self.assertLoads(reverse('navbar_edit', args=[o['navbar'].pk]))
+        self.assertLoads(reverse('navigation_edit', args=[o['navigation'].pk]))
+        self.assertLoads(reverse('navigation_child_add', args=[o['navigation'].pk]))
+        self.assertLoads(reverse('page_edit', args=[o['page'].pk]))
+        self.assertLoads(reverse('banner_edit', args=[o['banner'].pk]))
+        self.assertLoads(reverse('banner_buttons', args=[o['banner'].pk]))
+        self.assertLoads(reverse('banner_button_add', args=[o['banner'].pk]))
+        self.assertLoads(reverse('banner_button_edit', args=[o['banner_button'].pk]))
+        self.assertLoads(reverse('banner_preview', args=[o['banner'].pk]))
+        self.assertLoads(reverse('news_edit', args=[o['news'].pk]))
+        for key in [
+            'directory_employees', 'organization_departments', 'organization_subdepartments',
+            'pr_document_categories', 'pr_documents', 'page_documents', 'page_links',
+            'page_images', 'navigation_documents', 'navigation_links', 'navigation_images',
+        ]:
+            self.assertLoads(reverse(f'{key}_list'))
+            self.assertLoads(reverse(f'{key}_add'))
+            self.assertLoads(reverse(f'{key}_edit', args=[o[key].pk]))
+
+    def test_every_delete_removes_the_record_and_is_logged(self):
+        o = self.objects
+        deletes = [
+            ('banner_button_delete', o['banner_button']),
+            ('news_delete', o['news']),
+            ('banner_delete', o['banner']),
+        ]
+        for key in [
+            'page_documents', 'page_links', 'page_images', 'navigation_documents',
+            'navigation_links', 'navigation_images', 'pr_documents', 'pr_document_categories',
+            'organization_subdepartments', 'organization_departments', 'directory_employees',
+        ]:
+            deletes.append((f'{key}_delete', o[key]))
+        deletes += [
+            ('page_delete', o['page']),
+            ('navigation_delete', o['navigation']),
+            ('navbar_delete', o['navbar']),
+        ]
+        for name, obj in deletes:
+            url = reverse(name, args=[obj.pk])
+            self.assertEqual(self.client.get(url).status_code in (302, 405), True, url)
+            self.assertTrue(type(obj).objects.filter(pk=obj.pk).exists(), f'GET deleted {url}')
+            response = self.client.post(url)
+            self.assertEqual(response.status_code, 302, url)
+            self.assertFalse(type(obj).objects.filter(pk=obj.pk).exists(), url)
+        self.assertGreaterEqual(
+            ActivityLog.objects.filter(action='deleted').count(), len(deletes)
+        )
+
+    def test_category_with_documents_cannot_be_deleted(self):
+        category = self.objects['pr_document_categories']
+        self.client.post(reverse('pr_document_categories_delete', args=[category.pk]))
+        self.assertTrue(PRDocumentCategory.objects.filter(pk=category.pk).exists())
+
+    def test_screens_require_login(self):
+        self.client.logout()
+        for name in ['dashboard', 'navigation_list', 'pr_documents_list', 'page_add']:
+            url = reverse(name)
+            self.assertRedirects(self.client.get(url), f"{reverse('login')}?next={url}")
+
+
+
+class DashboardAttachedResourceLinksTests(TestCase):
+    """Files and links attached to navigation items are reachable from the dashboard."""
+
+    def setUp(self):
+        self.media_dir = tempfile.TemporaryDirectory()
+        self.media_override = override_settings(MEDIA_ROOT=self.media_dir.name)
+        self.media_override.enable()
+        self.client.force_login(get_user_model().objects.create_user(username='admin2', password='pw'))
+        self.navbar = Navbar.objects.create(name='Arab Invest')
+
+    def tearDown(self):
+        self.media_override.disable()
+        self.media_dir.cleanup()
+
+    def test_sidebar_lists_navigation_documents_links_and_images(self):
+        response = self.client.get(reverse('dashboard'))
+        self.assertContains(response, f'href="{reverse("navigation_documents_list")}"')
+        self.assertContains(response, f'href="{reverse("navigation_links_list")}"')
+        self.assertContains(response, f'href="{reverse("navigation_images_list")}"')
+
+    def test_tree_offers_edit_for_attached_resources_and_add_otherwise(self):
+        attached = NavigationItem.objects.create(navbar=self.navbar, name='Company Information', item_type='document')
+        document = NavigationDocument.objects.create(navigation_item=attached, name='Company brief', document=_pdf())
+        link_item = NavigationItem.objects.create(navbar=self.navbar, name='Service Desk', item_type='link')
+        link = NavigationLink.objects.create(navigation_item=link_item, name='Desk', url='https://example.com')
+        image_item = NavigationItem.objects.create(navbar=self.navbar, name='Poster', item_type='image')
+        image = NavigationImage.objects.create(navigation_item=image_item, name='Poster', image=_png())
+        page_item = NavigationItem.objects.create(navbar=self.navbar, name='Directory', item_type='page')
+        page = NavigationPage.objects.create(navigation_item=page_item, heading='Directory')
+        NavigationItem.objects.create(navbar=self.navbar, name='Policy without file', item_type='document')
+
+        response = self.client.get(reverse('navigation_list'))
+
+        self.assertContains(response, f'href="{reverse("navigation_documents_edit", args=[document.pk])}">Edit document</a>')
+        self.assertContains(response, f'href="{reverse("navigation_links_edit", args=[link.pk])}">Edit link</a>')
+        self.assertContains(response, f'href="{reverse("navigation_images_edit", args=[image.pk])}">Edit image</a>')
+        self.assertContains(response, f'href="{reverse("page_edit", args=[page.pk])}">Edit page</a>')
+        self.assertContains(response, f'href="{reverse("navigation_documents_add")}">+ Document</a>', count=1)
+        self.assertNotContains(response, '+ Link</a>')
+        self.assertNotContains(response, '+ Image</a>')
+        self.assertNotContains(response, '+ Page</a>')
+
+    def test_replacing_the_file_from_the_edit_screen_updates_the_record(self):
+        item = NavigationItem.objects.create(navbar=self.navbar, name='Company Information', item_type='document')
+        document = NavigationDocument.objects.create(navigation_item=item, name='Company brief', document=_pdf('Company_Brief_V5.pdf'))
+        response = self.client.post(
+            reverse('navigation_documents_edit', args=[document.pk]),
+            {'navigation_item': item.pk, 'name': 'Company brief', 'order': 0,
+             'document': _pdf('Company_Brief_V6.pdf')},
+        )
+        self.assertEqual(response.status_code, 302)
+        document.refresh_from_db()
+        self.assertTrue(document.document.name.endswith('Company_Brief_V6.pdf'))
+        section = self.client.get(reverse('navbar_detail', args=[self.navbar.pk]))
+        self.assertContains(section, document.document.url)

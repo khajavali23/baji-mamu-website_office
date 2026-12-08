@@ -123,25 +123,6 @@
                     </p>
                 </div>
             {% endif %}
-
-            {% if legacy_resources %}
-                <section class="pr-existing-resources" aria-label="Existing Public Relations resources">
-                    <h2>Other Public Relations resources</h2>
-                    <div>
-                        {% for item in legacy_resources %}
-                            {% if item.item_type == 'document' and item.navigation_document %}
-                                <a href="{% url 'navigation_detail' item.pk %}" target="_blank" rel="noopener">
-                                    <i class="fa-regular fa-file-pdf" aria-hidden="true"></i>{{ item.name }}
-                                </a>
-                            {% elif item.item_type == 'link' and item.navigation_link %}
-                                <a href="{% url 'navigation_detail' item.pk %}" target="_blank" rel="noopener">
-                                    <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>{{ item.name }}
-                                </a>
-                            {% endif %}
-                        {% endfor %}
-                    </div>
-                </section>
-            {% endif %}
         </section>
     </div>
 </section>

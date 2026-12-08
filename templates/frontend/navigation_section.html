@@ -1,19 +1,20 @@
 {% extends 'frontend/base.html' %}
-{% block title %}{{ navbar.name }} · Arab Invest Intranet{% endblock %}
+{% block title %}{% if navbar.name == 'PR' %}Public Relations{% else %}{{ navbar.name }}{% endif %} · Arab Invest Intranet{% endblock %}
 {% block content %}
 <section class="consolidated-section" aria-labelledby="navbar-section-title">
     <div class="consolidated-section-inner">
         <header class="consolidated-section-heading">
-            <span class="consolidated-section-eyebrow">ARAB INVEST INTRANET</span>
-            <h1 id="navbar-section-title">{{ navbar.name }}</h1>
-            {% if navbar.image %}
-                <img
-                    class="consolidated-section-image"
-                    src="{{ navbar.image.url }}"
-                    alt="{{ navbar.name }}"
-                >
-            {% endif %}
+            <span class="consolidated-section-eyebrow">Arab Invest Intranet</span>
+            <h1 id="navbar-section-title">{% if navbar.name == 'PR' %}Public Relations{% else %}{{ navbar.name }}{% endif %}</h1>
         </header>
+
+        {% if navbar.image %}
+            <img
+                class="consolidated-section-image"
+                src="{{ navbar.image.url }}"
+                alt="{% if navbar.name == 'PR' %}Public Relations{% else %}{{ navbar.name }}{% endif %}"
+            >
+        {% endif %}
 
         <div class="consolidated-section-content">
             {% for item in navbar.items.all %}

@@ -23,6 +23,12 @@ urlpatterns = [
     ),
 
     path(
+        'public-relations/reports/',
+        views.pr_reports,
+        name='pr_reports',
+    ),
+
+    path(
         'public-relations/documents/<int:pk>/download/',
         views.pr_document_download,
         name='pr_document_download',

@@ -10,6 +10,7 @@ from django.db.models import Count, Prefetch, Q
 
 from django.http import FileResponse, Http404
 import mimetypes
+from types import SimpleNamespace
 
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -77,65 +78,68 @@ def navbar_detail(request, pk):
         is_active=True
     )
 
-    if navbar.name == 'PR':
-        categories = list(
-            PRDocumentCategory.objects.filter(
-                is_active=True,
-            ).order_by(
-                'order',
-                'name',
-            )
-        )
-        documents = list(
-            PRDocument.objects.filter(
-                category__is_active=True,
-                is_published=True,
-            ).select_related(
-                'category',
-            ).order_by(
-                'order',
-                '-publication_year',
-                'title',
-            )
-        )
-
-        years = [document.publication_year for document in documents]
-        first_year = min([2010, *years])
-        last_year = max([timezone.localdate().year, *years])
-        first_range = (first_year // 5) * 5
-        last_range = (last_year // 5) * 5
-        year_ranges = [
-            {'start': year, 'end': year + 4}
-            for year in range(first_range, last_range + 1, 5)
-        ]
-        selected_document = documents[0] if documents else None
-
-        return render(
-            request,
-            'frontend/public_relations.html',
-            {
-                'navbar': navbar,
-                'categories': categories,
-                'documents': documents,
-                'year_ranges': year_ranges,
-                'selected_document': selected_document,
-                'legacy_resources': navbar.items.filter(
-                    is_active=True,
-                ).select_related(
-                    'navigation_document',
-                    'navigation_link',
-                ).order_by(
-                    'order',
-                    'name',
-                ),
-            }
-        )
-
     return render(
         request,
         'frontend/navigation_section.html',
         {
             'navbar': navbar
+        }
+    )
+
+
+def pr_reports(request):
+    """Public Relations reports archive (PDF design page 8).
+
+    /section/<PR pk>/ is the Public Relations landing page; its "Reports"
+    item links here. The protected download and cover URLs are unchanged.
+    """
+    navbar = get_object_or_404(Navbar, name='PR', is_active=True)
+
+    categories = list(
+        PRDocumentCategory.objects.filter(
+            is_active=True,
+        ).order_by(
+            'order',
+            'name',
+        )
+    )
+    documents = list(
+        PRDocument.objects.filter(
+            category__is_active=True,
+            is_published=True,
+        ).select_related(
+            'category',
+        ).order_by(
+            'order',
+            '-publication_year',
+            'title',
+        )
+    )
+
+    years = [document.publication_year for document in documents]
+    first_year = min([2010, *years])
+    last_year = max([timezone.localdate().year, *years])
+    first_range = (first_year // 5) * 5
+    last_range = (last_year // 5) * 5
+    year_ranges = [
+        {'start': year, 'end': year + 4}
+        for year in range(first_range, last_range + 1, 5)
+    ]
+    selected_document = documents[0] if documents else None
+
+    return render(
+        request,
+        'frontend/public_relations.html',
+        {
+            'navbar': navbar,
+            'categories': categories,
+            'documents': documents,
+            'year_ranges': year_ranges,
+            'selected_document': selected_document,
+            # The shared header marks a section active when
+            # item.navbar_id matches it; this keeps "Public Relations"
+            # highlighted without changing the header template.
+            'item': SimpleNamespace(navbar_id=navbar.pk),
         }
     )
 

@@ -595,3 +595,18 @@ document.addEventListener("DOMContentLoaded", function () {
     searchInput.addEventListener("input", updateResults);
 });
 
+
+
+const imageObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            imageObserver.unobserve(entry.target);
+        }
+    });
+}, {
+    threshold: 0.2
+});
+
+document.querySelectorAll(".consolidated-section-image")
+    .forEach((image) => imageObserver.observe(image));
