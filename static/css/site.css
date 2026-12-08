@@ -6452,7 +6452,7 @@ a.pr-document-tile:hover img { filter: brightness(1.06); }
     place-items: center;
     border-radius: 50%;
     background: #0b2925;
-    color: var(--pr-green);
+    
     font-size: 12px;
     text-decoration: none;
     opacity: 0;
@@ -6508,4 +6508,15 @@ a.pr-document-tile:hover img { filter: brightness(1.06); }
     .pr-feature-head { flex-wrap: wrap; }
     .pr-feature-head h2 { font-size: 21px; }
     .pr-feature-tabs { gap: 26px; }
+}
+
+
+/* Disable hover dropdown for Policies and Procedures */
+.nav-group:has(a[href*="policies"]) .nav-dropdown {
+    display: none !important;
+}
+
+/* Disable hover dropdown for Procurement */
+.nav-group:has(a[href*="procurement"]) .nav-dropdown {
+    display: none !important;
 }
