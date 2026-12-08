@@ -13,17 +13,7 @@
     {% for type,name,url in results %}<a
         class="result"
         href="{{ url }}"
-        {%
-        if
-        type
-        !="Navigation"
-        and
-        type
-        !="Page"
-        %}target="_blank"
-        {%
-        endif
-        %}
+        {% if type != "Navigation" and type != "Page" %}target="_blank"{% endif %}
         ><span>{{ type }}</span><strong>{{ name }}</strong>↗</a
     >{% empty %}{% if q %}
     <div class="empty">No matching records.</div>

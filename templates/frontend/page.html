@@ -19,6 +19,12 @@
             ><b>↗</b><strong>{{ x.name }}</strong><small>Open ↗</small></a
         >{% endfor %}
     </section>
+    {% endif %}{% if page.emails.all %}
+    <section class="resources">
+        <span>EMAIL</span>{% for x in page.emails.all %}<a href="{{ x.mailto_url }}" title="Email {{ x.email }}"
+            ><b>@</b><strong>{{ x.name }}</strong><small>{{ x.email }}</small></a
+        >{% endfor %}
+    </section>
     {% endif %}{% if page.images.all %}
     <section class="gallery">
         <span>GALLERY</span>

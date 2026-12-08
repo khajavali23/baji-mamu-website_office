@@ -840,6 +840,86 @@
 
 
                         <!-- =================================
+                             EMAIL
+                        ================================== -->
+
+                        {% if page.emails.all %}
+
+                            <section class="ai-page-section">
+
+                                <div class="ai-page-section-heading">
+
+                                    <div>
+
+                                        <i class="fa-regular fa-envelope"></i>
+
+                                        <span>
+                                            EMAIL
+                                        </span>
+
+                                    </div>
+
+                                    <small>
+                                        {{ page.emails.all|length }}
+                                        {% if page.emails.all|length == 1 %}
+                                            Address
+                                        {% else %}
+                                            Addresses
+                                        {% endif %}
+                                    </small>
+
+                                </div>
+
+
+                                <div class="ai-page-resource-list">
+
+                                    {% for x in page.emails.all %}
+
+                                        <a
+                                            href="{{ x.mailto_url }}"
+                                            class="ai-page-resource"
+                                        >
+
+                                            <div class="ai-page-resource-icon ai-link-icon">
+
+                                                <i class="fa-regular fa-envelope"></i>
+
+                                            </div>
+
+
+                                            <div class="ai-page-resource-info">
+
+                                                <strong>
+                                                    {{ x.name }}
+                                                </strong>
+
+                                                <small>
+                                                    {{ x.email }}
+                                                </small>
+
+                                            </div>
+
+
+                                            <div class="ai-page-resource-open">
+
+                                                Email
+
+                                                <i class="fa-regular fa-envelope"></i>
+
+                                            </div>
+
+                                        </a>
+
+                                    {% endfor %}
+
+                                </div>
+
+                            </section>
+
+                        {% endif %}
+
+
+                        <!-- =================================
                              GALLERY
                         ================================== -->
 

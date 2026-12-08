@@ -5,7 +5,7 @@
         <h1>{{ banner.title }}</h1>
         <p>Manage dynamic hero calls-to-action.</p>
     </div>
-    <a class="primary" href="{% url 'banner_button_add' banner.pk %}">+ Add Button</a>
+    <a class="primary" href="{% url 'banner_button_add' banner.pk %}"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add Button</a>
 </div>
 <section class="panel">
     {% for b in items %}
@@ -18,9 +18,9 @@
             >
         </div>
         <div class="actions">
-            <a href="{% url 'banner_button_edit' b.pk %}">Edit</a>{% if not b.is_main %}
+            <a class="act act-edit" href="{% url 'banner_button_edit' b.pk %}">Edit</a>{% if not b.is_main %}
             <form method="post" action="{% url 'banner_button_main' b.pk %}">
-                {% csrf_token %}<button>Set Main</button>
+                {% csrf_token %}<button class="act" title="Make this the banner's main button">Set Main</button>
             </form>
             {% endif %}
             <form
@@ -28,7 +28,7 @@
                 action="{% url 'banner_button_delete' b.pk %}"
                 onsubmit="return confirm('Delete button?')"
             >
-                {% csrf_token %}<button>Delete</button>
+                {% csrf_token %}<button class="act act-delete" title="Delete this button permanently">Delete</button>
             </form>
         </div>
     </div>

@@ -10,7 +10,7 @@
         <h1>Navigation Manager</h1>
 
         <p>
-            Unlimited hierarchy. Every item is a real database record.
+            Each section below is a top-menu entry on the website. Expand the rows inside it to see its menu items.
         </p>
     </div>
 
@@ -18,10 +18,30 @@
         class="primary"
         href="{% url 'navbar_add' %}"
     >
-        + Add Navbar
+        <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Navbar
     </a>
 
 </div>
+
+<section class="panel legend" aria-label="How to read this screen">
+    <div class="legend-col">
+        <b>Item types</b>
+        <span><span class="badge t-child">Child / Container</span> a group that opens to show more rows</span>
+        <span><span class="badge t-page">Page</span> opens a content page</span>
+        <span><span class="badge t-document">Document</span> opens a PDF</span>
+        <span><span class="badge t-link">Link</span> opens a web address</span>
+        <span><span class="badge t-email">Email</span> opens a new email to an address</span>
+        <span><span class="badge t-image">Image</span> opens an image</span>
+    </div>
+    <div class="legend-col">
+        <b>Buttons</b>
+        <span><b class="k">Edit</b> rename, move, reorder or hide the item</span>
+        <span><b class="k">+ Child</b> add a row inside a group</span>
+        <span><b class="k">Edit document / link / image / email / page</b> change or replace what the item opens</span>
+        <span><b class="k">+ Document / Link / Image / Email / Page</b> nothing attached yet — attach it</span>
+        <span><b class="k danger-text">Delete</b> removes the item and everything inside it</span>
+    </div>
+</section>
 
 
 <section class="panel">
@@ -38,6 +58,7 @@
             name="q"
             value="{{ q }}"
             placeholder="Search navigation..."
+            aria-label="Search navigation"
         >
 
         <button type="submit">
@@ -55,43 +76,45 @@
 
             <!-- NAVBAR NAME -->
 
-            <div
-                style="
-                    display:flex;
-                    align-items:center;
-                    gap:12px;
-                    min-width:0;
-                "
-            >
+            <div class="tree-root-name">
+
+                {% if navbar.image %}<img class="tree-root-thumb" src="{{ navbar.image.url }}" alt="" loading="lazy">{% else %}<span class="tree-root-thumb is-empty" title="No section image"><i class="fa-regular fa-image" aria-hidden="true"></i></span>{% endif %}
 
                 <b>
-                    {{ navbar.name }}
+                    {% if navbar.name == 'PR' %}Public Relations <small class="cms-name">(PR)</small>{% else %}{{ navbar.name }}{% endif %}
                 </b>
 
                 <span>
                     NAVBAR
                 </span>
 
+                {% if not navbar.is_active %}<span class="badge">INACTIVE</span>{% endif %}
+
             </div>
 
 
             <!-- NAVBAR ACTIONS -->
 
-            <div
-                style="
-                    display:flex;
-                    align-items:center;
-                    gap:8px;
-                "
-            >
+            <div class="tree-root-actions">
+
+                <!-- EDIT SECTION (name, order, image) -->
+
+                <a
+                    href="{% url 'navbar_edit' navbar.pk %}"
+                    class="secondary"
+                    title="Change this section's name, order, visibility or image"
+                >
+                    <i class="fa-solid fa-pen" aria-hidden="true"></i> Edit section
+                </a>
 
                 <!-- ADD FIRST ITEM -->
 
                 <a
                     href="{% url 'navigation_add' %}?navbar={{ navbar.pk }}"
                     class="secondary"
+                    title="Add a new row to this section"
                 >
-                    + Item
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i> Item
                 </a>
 
 
@@ -100,7 +123,7 @@
                 <form
                     method="post"
                     action="{% url 'navbar_delete' navbar.pk %}"
-                    style="display:inline;"
+                    class="inline-form"
                     onsubmit="return confirm(
                         'Delete {{ navbar.name|escapejs }}? This will also delete all navigation items under this navbar.'
                     );"
@@ -111,8 +134,9 @@
                     <button
                         type="submit"
                         class="danger"
+                        title="Delete this section and every item in it"
                     >
-                        Delete
+                        <i class="fa-solid fa-trash-can" aria-hidden="true"></i> Delete
                     </button>
 
                 </form>

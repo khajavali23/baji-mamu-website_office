@@ -115,6 +115,37 @@ class NavigationLinkForm(Base):
 class NavigationImageForm(Base):
     class Meta: model=NavigationImage; fields=['navigation_item','name','image','order']
     def __init__(self,*a,**kw): super().__init__(*a,**kw); self.fields['navigation_item'].queryset=NavigationItem.objects.filter(item_type='image')
+class PageEmailForm(Base):
+    class Meta:
+        model = PageEmail
+        fields = ['page', 'name', 'email', 'subject', 'body', 'order']
+        labels = {'email': 'Email address', 'body': 'Message'}
+        help_texts = {
+            'name': 'Text visitors click, e.g. "Contact IT Support".',
+            'subject': 'Optional. Pre-fills the subject line.',
+            'body': 'Optional. Pre-fills the message.',
+        }
+        widgets = {'body': forms.Textarea(attrs={'rows': 6})}
+
+class NavigationEmailForm(Base):
+    class Meta:
+        model = NavigationEmail
+        fields = ['navigation_item', 'name', 'email', 'subject', 'body', 'order']
+        labels = {'email': 'Email address', 'body': 'Message'}
+        help_texts = {
+            'subject': 'Optional. Pre-fills the subject line.',
+            'body': 'Optional. Pre-fills the message.',
+        }
+        widgets = {'body': forms.Textarea(attrs={'rows': 6})}
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        queryset = NavigationItem.objects.filter(item_type='email')
+        if self.instance.pk:
+            queryset = queryset | NavigationItem.objects.filter(
+                pk=self.instance.navigation_item_id
+            )
+        self.fields['navigation_item'].queryset = queryset
 class BannerForm(Base):
     class Meta: model=Banner; fields=['title','description','image','order','is_active','placement']; widgets={'description':forms.Textarea(attrs={'rows':8})}
 class BannerButtonForm(Base):

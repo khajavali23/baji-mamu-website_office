@@ -1,10 +1,10 @@
 {% load static %}<!doctype html>
-<html>
+<html lang="en">
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>{% block title %}Arab Invest CMS{% endblock %}</title>
-        <link rel="stylesheet" href="{% static 'css/dashboard.css' %}?v=3" />
+        <link rel="stylesheet" href="{% static 'css/dashboard.css' %}?v=5" />
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
         <link
     rel="icon"
@@ -26,44 +26,52 @@
     >
 </a>
             
-            <nav>
+            {% with n=" "|add:request.resolver_match.url_name|add:" " rk=request.resolver_match.kwargs.key %}
+            <nav aria-label="Dashboard menu">
                 <small>OVERVIEW</small
-                ><a href="{% url 'dashboard' %}"><i class="fa-solid fa-chart-line"></i>Dashboard</a
-                ><small>CONTENT</small
-                ><a href="{% url 'navigation_list' %}"><i class="fa-solid fa-sitemap"></i>Navigation</a
-                ><a href="{% url 'navigation_documents_list' %}"><i class="fa-regular fa-file-pdf"></i>Navigation documents</a
-                ><a href="{% url 'navigation_links_list' %}"><i class="fa-solid fa-link"></i>Navigation links</a
-                ><a href="{% url 'navigation_images_list' %}"><i class="fa-regular fa-image"></i>Navigation images</a
-                ><a href="{% url 'page_list' %}"><i class="fa-regular fa-file-lines"></i>Pages</a
+                ><a href="{% url 'dashboard' %}" title="Summary of all website content"{% if n == ' dashboard ' %} class="active" aria-current="page"{% endif %}><i class="fa-solid fa-gauge-high"></i>Dashboard</a
+                ><small>WEBSITE STRUCTURE</small
+                ><a href="{% url 'navigation_list' %}" title="Sections and menu items shown on the website"{% if n in ' navigation_list navigation_add navigation_child_add navigation_edit navbars navbar_add navbar_edit ' %} class="active" aria-current="page"{% endif %}><i class="fa-solid fa-sitemap"></i>Navigation</a
+                ><a href="{% url 'page_list' %}" title="Content pages linked from menu items"{% if n in ' page_list page_add page_edit ' %} class="active" aria-current="page"{% endif %}><i class="fa-regular fa-file-lines"></i>Pages</a
+                ><small>FILES ON MENU ITEMS</small
+                ><a href="{% url 'navigation_documents_list' %}" title="PDFs opened directly from a menu item"{% if rk == 'navigation_documents' %} class="active" aria-current="page"{% endif %}><i class="fa-regular fa-file-pdf"></i>Navigation documents</a
+                ><a href="{% url 'navigation_links_list' %}" title="Web addresses opened from a menu item"{% if rk == 'navigation_links' %} class="active" aria-current="page"{% endif %}><i class="fa-solid fa-link"></i>Navigation links</a
+                ><a href="{% url 'navigation_images_list' %}" title="Images opened from a menu item"{% if rk == 'navigation_images' %} class="active" aria-current="page"{% endif %}><i class="fa-regular fa-image"></i>Navigation images</a
+                ><a href="{% url 'navigation_emails_list' %}" title="Email addresses opened from a menu item"{% if rk == 'navigation_emails' %} class="active" aria-current="page"{% endif %}><i class="fa-regular fa-envelope"></i>Navigation emails</a
+                ><small>FILES ON PAGES</small
+                ><a href="{% url 'page_documents_list' %}" title="PDFs listed inside a page"{% if rk == 'page_documents' %} class="active" aria-current="page"{% endif %}><i class="fa-regular fa-file-pdf"></i>Documents</a
+                ><a href="{% url 'page_links_list' %}" title="Web addresses listed inside a page"{% if rk == 'page_links' %} class="active" aria-current="page"{% endif %}><i class="fa-solid fa-link"></i>Links</a
+                ><a href="{% url 'page_images_list' %}" title="Images shown inside a page"{% if rk == 'page_images' %} class="active" aria-current="page"{% endif %}><i class="fa-regular fa-images"></i>Images</a
+                ><a href="{% url 'page_emails_list' %}" title="Email addresses listed inside a page"{% if rk == 'page_emails' %} class="active" aria-current="page"{% endif %}><i class="fa-regular fa-envelope"></i>Emails</a
                 ><small>CORPORATE DIRECTORY</small
-                ><a href="{% url 'corporate_directory_management' %}"><i class="fa-solid fa-address-book"></i>Directory management</a
-                ><a href="{% url 'directory_employees_list' %}"><i class="fa-solid fa-users"></i>Employees</a
+                ><a href="{% url 'corporate_directory_management' %}" title="Directory page image, banners and news"{% if n == ' corporate_directory_management ' %} class="active" aria-current="page"{% endif %}><i class="fa-solid fa-address-book"></i>Directory management</a
+                ><a href="{% url 'directory_employees_list' %}" title="Employee names and telephone extensions"{% if rk == 'directory_employees' %} class="active" aria-current="page"{% endif %}><i class="fa-solid fa-users"></i>Employees</a
                 ><small>ORGANIZATION</small
-                ><a href="{% url 'organization_structure_management' %}"><i class="fa-solid fa-sitemap"></i>Organization structure</a
-                ><a href="{% url 'organization_departments_list' %}"><i class="fa-solid fa-building"></i>Departments</a
-                ><a href="{% url 'organization_subdepartments_list' %}"><i class="fa-solid fa-diagram-project"></i>Subdepartments</a
+                ><a href="{% url 'organization_structure_management' %}" title="CEO heading and organization chart"{% if n in ' organization_structure_management organization_structure_edit ' %} class="active" aria-current="page"{% endif %}><i class="fa-solid fa-sitemap"></i>Organization structure</a
+                ><a href="{% url 'organization_departments_list' %}" title="Departments in the organization chart"{% if rk == 'organization_departments' %} class="active" aria-current="page"{% endif %}><i class="fa-solid fa-building"></i>Departments</a
+                ><a href="{% url 'organization_subdepartments_list' %}" title="Teams under each department"{% if rk == 'organization_subdepartments' %} class="active" aria-current="page"{% endif %}><i class="fa-solid fa-diagram-project"></i>Subdepartments</a
                 ><small>PUBLIC RELATIONS</small
-                ><a href="{% url 'public_relations_management' %}"><i class="fa-solid fa-file-lines"></i>PR management</a
-                ><a href="{% url 'pr_documents_list' %}"><i class="fa-regular fa-folder-open"></i>PR documents</a
-                ><a href="{% url 'page_documents_list' %}"><i class="fa-regular fa-file-pdf"></i>Documents</a
-                ><a href="{% url 'page_links_list' %}"><i class="fa-solid fa-link"></i>Links</a
-                ><a href="{% url 'page_images_list' %}"><i class="fa-regular fa-images"></i>Images</a
-                ><small>COMMUNICATION</small
-                ><a href="{% url 'banner_list' %}"><i class="fa-regular fa-rectangle-list"></i>Banners</a
-                ><a href="{% url 'news_list' %}"><i class="fa-regular fa-newspaper"></i>News</a><small>SYSTEM</small
-                ><a href="{% url 'profile' %}"><i class="fa-regular fa-user"></i>Profile</a
-                ><a href="{% url 'settings' %}"><i class="fa-solid fa-sliders"></i>Settings</a
-                ><a href="{% url 'home' %}" target="_blank"
+                ><a href="{% url 'public_relations_management' %}" title="Report archive overview and categories"{% if n == ' public_relations_management ' or rk == 'pr_document_categories' %} class="active" aria-current="page"{% endif %}><i class="fa-solid fa-bullhorn"></i>PR management</a
+                ><a href="{% url 'pr_documents_list' %}" title="Reports, covers and PDF files"{% if rk == 'pr_documents' %} class="active" aria-current="page"{% endif %}><i class="fa-regular fa-folder-open"></i>PR documents</a
+                ><small>HOMEPAGE &amp; NEWS</small
+                ><a href="{% url 'banner_list' %}" title="Large banners and their buttons"{% if n in ' banner_list banner_add banner_edit banner_buttons banner_button_add banner_button_edit banner_preview ' %} class="active" aria-current="page"{% endif %}><i class="fa-regular fa-rectangle-list"></i>Banners</a
+                ><a href="{% url 'news_list' %}" title="News articles"{% if n in ' news_list news_add news_edit ' %} class="active" aria-current="page"{% endif %}><i class="fa-regular fa-newspaper"></i>News</a
+                ><small>ACCOUNT</small
+                ><a href="{% url 'profile' %}" title="Your account and password"{% if n == ' profile ' %} class="active" aria-current="page"{% endif %}><i class="fa-regular fa-user"></i>Profile</a
+                ><a href="{% url 'settings' %}" title="Application information"{% if n == ' settings ' %} class="active" aria-current="page"{% endif %}><i class="fa-solid fa-sliders"></i>Settings</a
+                ><a href="{% url 'home' %}" target="_blank" title="Open the public website in a new tab"
                     ><i class="fa-solid fa-arrow-up-right-from-square"></i>View Website</a
-                ><a href="{% url 'logout' %}"><i class="fa-solid fa-right-from-bracket"></i>Logout</a>
+                ><a href="{% url 'logout' %}" title="Sign out of the dashboard"><i class="fa-solid fa-right-from-bracket"></i>Logout</a>
             </nav>
+            {% endwith %}
         </aside>
         <div class="dash-main">
             <header class="topbar">
-                <button id="mobileSide">☰</button>
-                <form action="{% url 'search' %}" class="search">
-                    <i class="fa-solid fa-magnifying-glass"></i
-                    ><input name="q" value="{{ request.GET.q }}" placeholder="Search anything..." />
+                <button id="mobileSide" type="button" aria-label="Open menu" aria-controls="side">☰</button>
+                <form action="{% url 'search' %}" class="search" role="search" data-global-search>
+                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i
+                    ><input name="q" value="{{ request.GET.q }}" placeholder="Search menu items, pages, documents, news…" aria-label="Search the dashboard" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="searchPop" /><kbd class="search-key" aria-hidden="true">/</kbd>
+                    <div class="search-pop" id="searchPop" hidden></div>
                 </form>
                 <div class="top-right">
                     <div class="create">
@@ -75,19 +83,20 @@
                             ><a href="{% url 'banner_add' %}">Banner</a><a href="{% url 'news_add' %}">News</a><a href="{% url 'pr_documents_add' %}">PR document</a>
                         </div>
                     </div>
-                    <span class="user">{{ request.user.username }}</span>
+                    <span class="user"><b aria-hidden="true">{{ request.user.username|first|upper }}</b>{{ request.user.username }}</span>
                 </div>
             </header>
             {% if messages %}
-            <div class="toasts">
+            <div class="toasts" role="status">
                 {% for m in messages %}
-                <div>{{ m }}</div>
+                <div class="{{ m.tags }}">{{ m }}</div>
                 {% endfor %}
             </div>
             {% endif %}
             <main class="workspace">{% block content %}{% endblock %}</main>
         </div>
         <script src="{% static 'js/dashboard.js' %}?v=3"></script>
+        <script src="{% static 'js/dashboard_search.js' %}?v=1"></script>
        
     </body>
 </html>

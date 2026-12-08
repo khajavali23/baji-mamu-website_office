@@ -8,7 +8,7 @@ from django.contrib.auth.decorators import login_required
 
 from django.db.models import Count, Prefetch, Q
 
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponseRedirect
 import mimetypes
 from types import SimpleNamespace
 
@@ -27,6 +27,11 @@ from django.contrib.auth import update_session_auth_hash
 # =========================================================
 # FRONTEND
 # =========================================================
+
+class MailtoRedirect(HttpResponseRedirect):
+    # Django only allows http/https/ftp redirects by default.
+    allowed_schemes = ['mailto']
+
 
 def home(request):
 
@@ -48,7 +53,8 @@ def home(request):
     pages = NavigationPage.objects.prefetch_related(
         'documents',
         'links',
-        'images'
+        'images',
+        'emails'
     )
 
     return render(
@@ -70,9 +76,11 @@ def navbar_detail(request, pk):
             'items__page__documents',
             'items__page__links',
             'items__page__images',
+            'items__page__emails',
             'items__navigation_document',
             'items__navigation_link',
-            'items__navigation_image'
+            'items__navigation_image',
+            'items__navigation_email'
         ),
         pk=pk,
         is_active=True
@@ -218,7 +226,8 @@ def page_detail(request, pk):
         ).prefetch_related(
             'documents',
             'links',
-            'images'
+            'images',
+            'emails'
         ),
         pk=pk
     )
@@ -349,6 +358,14 @@ def navigation_detail(request, pk):
     ):
         return redirect(
             item.navigation_image.image.url
+        )
+
+    if item.item_type == 'email' and hasattr(
+        item,
+        'navigation_email'
+    ):
+        return MailtoRedirect(
+            item.navigation_email.mailto_url
         )
 
     return render(
@@ -890,7 +907,8 @@ def navigation_list(request):
         'items__page',
         'items__navigation_document',
         'items__navigation_link',
-        'items__navigation_image'
+        'items__navigation_image',
+        'items__navigation_email'
     )
 
     q = request.GET.get(
@@ -1204,6 +1222,25 @@ RESOURCE_MAP = {
         'navigation_image_add',
         'navigation_image_edit',
         'navigation_image_delete'
+    ),
+    'page_emails': (
+        PageEmail,
+        PageEmailForm,
+        'Page Emails',
+        'Add Page Email',
+        'page_email_add',
+        'page_email_edit',
+        'page_email_delete'
+    ),
+
+    'navigation_emails': (
+        NavigationEmail,
+        NavigationEmailForm,
+        'Navigation Emails',
+        'Add Navigation Email',
+        'navigation_email_add',
+        'navigation_email_edit',
+        'navigation_email_delete'
     ),
 }
 

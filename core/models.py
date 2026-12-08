@@ -7,6 +7,7 @@ from django.core.validators import (
 )
 from django.db import models
 from django.urls import reverse
+from urllib.parse import quote
 
 class Stamp(models.Model):
     created_at=models.DateTimeField(auto_now_add=True); updated_at=models.DateTimeField(auto_now=True)
@@ -25,6 +26,7 @@ class NavigationItem(Stamp):
         ('document', 'Document'),
         ('link', 'Link'),
         ('image', 'Image'),
+        ('email', 'Email'),
         ('url', 'URL'),
     ]
 
@@ -137,6 +139,50 @@ class NavigationLink(Stamp):
 class NavigationImage(Stamp):
     navigation_item=models.OneToOneField(NavigationItem,on_delete=models.CASCADE,related_name='navigation_image'); name=models.CharField(max_length=180); image=models.ImageField(upload_to='navigation-images/'); order=models.PositiveIntegerField(default=0)
     def __str__(self): return self.name
+
+def build_mailto(email, subject='', body=''):
+    """Return a RFC 6068 mailto: URL with the subject and body percent-encoded."""
+    url = 'mailto:' + quote(email or '', safe='@')
+    params = []
+    if subject:
+        params.append('subject=' + quote(subject, safe=''))
+    if body:
+        # Line breaks in a mailto body must be sent as CRLF (%0D%0A).
+        normalized = body.replace('\r\n', '\n').replace('\r', '\n').replace('\n', '\r\n')
+        params.append('body=' + quote(normalized, safe=''))
+    if params:
+        url += '?' + '&'.join(params)
+    return url
+
+class EmailContent(Stamp):
+    """Fields shared by NavigationEmail and PageEmail (no table of its own)."""
+    name = models.CharField(max_length=180)
+    email = models.EmailField(max_length=254)
+    subject = models.CharField(max_length=255, blank=True)
+    body = models.TextField(blank=True)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        abstract = True
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def mailto_url(self):
+        return build_mailto(self.email, self.subject, self.body)
+
+class PageEmail(EmailContent):
+    page = models.ForeignKey(NavigationPage, on_delete=models.CASCADE, related_name='emails')
+
+    class Meta:
+        ordering = ('order', 'name')
+
+class NavigationEmail(EmailContent):
+    navigation_item = models.OneToOneField(NavigationItem, on_delete=models.CASCADE, related_name='navigation_email')
+
+    class Meta:
+        ordering = ('order', 'name')
 
 class DirectoryEmployee(Stamp):
     name = models.CharField(max_length=180)

@@ -12,23 +12,31 @@
         <p>{{ description }}</p>
     </div>
 
-    <a class="primary" href="{% url add_name %}">
-        + Add
+    <a class="primary" href="{% url add_name %}" title="Create a new record">
+        <i class="fa-solid fa-plus" aria-hidden="true"></i> Add new
     </a>
 
 </div>
 
+<ul class="howto" aria-label="What you can do on this screen">
+    <li><i class="fa-solid fa-plus" aria-hidden="true"></i><span><b>Add new</b> creates a new record.</span></li>
+    <li><i class="fa-solid fa-pen" aria-hidden="true"></i><span><b>Edit</b> updates a record{% if kind == 'resource' and resource_key != 'page_emails' and resource_key != 'navigation_emails' %} or replaces its file{% endif %}.</span></li>
+    {% if kind != 'directory_employee' and kind != 'organization_department' and kind != 'organization_subdepartment' and kind != 'pr_document_category' and kind != 'pr_document' %}<li><i class="fa-solid fa-eye" aria-hidden="true"></i><span><b>View</b> opens it as visitors see it.</span></li>{% endif %}
+    <li class="warn"><i class="fa-solid fa-trash-can" aria-hidden="true"></i><span><b>Delete</b> removes it permanently.</span></li>
+</ul>
 
-<section class="panel">
+
+<section class="panel panel-table">
 
     <div class="table-tools">
 
         <input
             placeholder="Filter this view..."
+            aria-label="Filter this view"
         >
 
         <span>
-            {{ items|length }} records
+            {{ items|length }} record{{ items|length|pluralize }}
         </span>
 
     </div>
@@ -36,16 +44,16 @@
 
     <div class="table-wrap">
 
-        <table>
+        <table class="data-table">
 
             <thead>
 
                 <tr>
-                    <th>Content</th>
-                    <th>Context</th>
-                    <th>Status / Type</th>
+                    <th>{% if kind == 'resource' %}Name{% else %}Content{% endif %}</th>
+                    <th>{% if kind == 'resource' %}Belongs to{% else %}Context{% endif %}</th>
+                    <th>{% if kind == 'resource' %}File / address{% else %}Status / Type{% endif %}</th>
                     <th>Updated</th>
-                    <th></th>
+                    <th><span class="sr-only">Actions</span></th>
                 </tr>
 
             </thead>
@@ -59,7 +67,7 @@
 
                     <!-- CONTENT -->
 
-                    <td>
+                    <td data-label="{% if kind == 'resource' %}Name{% else %}Content{% endif %}" class="cell-title">
 
                         <strong>
 
@@ -104,21 +112,24 @@
 
                     <!-- CONTEXT -->
 
-                    <td>
+                    <td data-label="{% if kind == 'resource' %}Belongs to{% else %}Context{% endif %}">
 
                         {% if kind == 'page' %}
 
                             {{ x.navigation_item.name }}
+                            {% if x.navigation_item.navbar %}<small class="cell-sub">Section: {{ x.navigation_item.navbar.name }}</small>{% endif %}
 
                         {% elif kind == 'resource' %}
 
                             {% if x.page %}
 
-                                {{ x.page.heading }}
+                                <span class="owner"><i class="fa-regular fa-file-lines" aria-hidden="true"></i>{{ x.page.heading }}</span>
+                                <small class="cell-sub">Page{% if x.page.navigation_item %} · {{ x.page.navigation_item.navbar.name }} › {{ x.page.navigation_item.name }}{% endif %}</small>
 
                             {% else %}
 
-                                {{ x.navigation_item.name }}
+                                <span class="owner"><i class="fa-solid fa-sitemap" aria-hidden="true"></i>{{ x.navigation_item.name }}</span>
+                                <small class="cell-sub">Menu item in {{ x.navigation_item.navbar.name }}{% if x.navigation_item.parent %} › {{ x.navigation_item.parent.name }}{% endif %}</small>
 
                             {% endif %}
 
@@ -159,13 +170,27 @@
 
                     <!-- STATUS / TYPE -->
 
-                    <td>
+                    <td data-label="{% if kind == 'resource' %}File / address{% else %}Status{% endif %}">
 
                         {% if kind == 'resource' %}
 
-                            <span class="badge">
-                                RESOURCE
-                            </span>
+                            {% if x.document %}
+                                <span class="badge type-doc"><i class="fa-regular fa-file-pdf" aria-hidden="true"></i> Document</span>
+                                <small class="cell-sub file-name" title="{{ x.document.name }}">{{ x.document.name|cut:'navigation-documents/'|cut:'page-documents/' }}</small>
+                            {% elif x.image %}
+                                <span class="badge type-image"><i class="fa-regular fa-image" aria-hidden="true"></i> Image</span>
+                                <small class="cell-sub file-name" title="{{ x.image.name }}">{{ x.image.name|cut:'navigation-images/'|cut:'page-images/' }}</small>
+                            {% elif x.email %}
+                                <span class="badge type-email"><i class="fa-regular fa-envelope" aria-hidden="true"></i> Email</span>
+                                <small class="cell-sub file-name" title="{{ x.email }}">{{ x.email }}{% if x.subject %} · {{ x.subject|truncatechars:32 }}{% endif %}</small>
+                            {% elif x.url %}
+                                <span class="badge type-link"><i class="fa-solid fa-link" aria-hidden="true"></i> Link</span>
+                                <small class="cell-sub file-name" title="{{ x.url }}">{{ x.url|truncatechars:48 }}</small>
+                            {% else %}
+                                <span class="badge">
+                                    RESOURCE
+                                </span>
+                            {% endif %}
 
 
                         {% elif kind == 'page' %}
@@ -186,10 +211,10 @@
 
                         {% elif kind == 'news' %}
 
-                            <span class="badge">
+                            <span class="badge {% if x.is_active %}ok{% endif %}">
                                 {{ x.is_active|yesno:"PUBLISHED,UNPUBLISHED" }}
                             </span>
-                            <small>{{ x.date|date:"d M Y" }} · {{ x.get_placement_display }}</small>
+                            <small class="cell-sub">{{ x.date|date:"d M Y" }} · {{ x.get_placement_display }}</small>
 
                         {% elif kind == 'pr_document' %}
 
@@ -212,7 +237,7 @@
 
                     <!-- UPDATED -->
 
-                    <td>
+                    <td data-label="Updated" class="cell-date">
                         {{ x.updated_at|date:"d M Y, H:i" }}
                     </td>
 
@@ -225,18 +250,20 @@
 
                         {% if kind != 'directory_employee' and kind != 'organization_department' and kind != 'organization_subdepartment' and kind != 'pr_document_category' and kind != 'pr_document' %}
                             <a
-                                href="{% if kind == 'page' %}{% url 'page_detail' x.pk %}{% elif kind == 'banner' %}{% url 'banner_preview' x.pk %}{% elif kind == 'resource' %}{% if x.document %}{{ x.document.url }}{% elif x.image %}{{ x.image.url }}{% else %}{{ x.url }}{% endif %}{% else %}#{% endif %}"
-                                target="_blank"
+                                class="act act-view"
+                                href="{% if kind == 'page' %}{% url 'page_detail' x.pk %}{% elif kind == 'banner' %}{% url 'banner_preview' x.pk %}{% elif kind == 'resource' %}{% if x.document %}{{ x.document.url }}{% elif x.image %}{{ x.image.url }}{% elif x.email %}{{ x.mailto_url }}{% else %}{{ x.url }}{% endif %}{% else %}#{% endif %}"
+                                {% if kind == 'resource' and x.email %}title="Opens a new email in the visitor's mail app"{% else %}target="_blank"
+                                title="Open in a new tab"{% endif %}
                             >
-                                View
+                                <i class="fa-solid fa-eye" aria-hidden="true"></i> View
                             </a>
                         {% endif %}
 
 
                         <!-- EDIT -->
 
-                        <a href="{% url edit_name x.pk %}">
-                            Edit
+                        <a class="act act-edit" href="{% url edit_name x.pk %}" title="{% if kind == 'resource' and x.document or kind == 'resource' and x.image %}Update details or upload a replacement file{% else %}Update this record{% endif %}">
+                            <i class="fa-solid fa-pen" aria-hidden="true"></i> Edit{% if kind == 'resource' and x.document or kind == 'resource' and x.image %} / Replace file{% endif %}
                         </a>
 
 
@@ -244,8 +271,8 @@
 
                         {% if kind == 'banner' %}
 
-                            <a href="{% url 'banner_buttons' x.pk %}">
-                                Buttons
+                            <a class="act" href="{% url 'banner_buttons' x.pk %}" title="Manage this banner's buttons">
+                                <i class="fa-solid fa-hand-pointer" aria-hidden="true"></i> Buttons
                             </a>
 
                         {% endif %}
@@ -261,8 +288,8 @@
 
                             {% csrf_token %}
 
-                            <button type="submit">
-                                Delete
+                            <button type="submit" class="act act-delete" title="Delete permanently">
+                                <i class="fa-solid fa-trash-can" aria-hidden="true"></i> Delete
                             </button>
 
                         </form>
@@ -274,11 +301,13 @@
 
                 {% empty %}
 
-                <tr>
+                <tr class="empty-row">
 
                     <td colspan="5">
 
                         <div class="empty">
+
+                            <i class="fa-regular fa-folder-open" aria-hidden="true"></i>
 
                             <h3>
                                 No records yet.
@@ -287,6 +316,8 @@
                             <p>
                                 Use the Add button to create the first one.
                             </p>
+
+                            <a class="primary" href="{% url add_name %}"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add new</a>
 
                         </div>
 

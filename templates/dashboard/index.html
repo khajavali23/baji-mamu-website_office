@@ -2,11 +2,35 @@
 <div class="head">
     <div>
         <small>CONTROL CENTER</small>
-        <h1>Good morning, {{ request.user.username|title }}</h1>
-        <p>Control the entire Arab Invest intranet from one database-driven workspace.</p>
+        <h1>Welcome, {{ request.user.username|title }}</h1>
+        <p>Manage everything on the Arab Invest intranet from here. Changes appear on the website as soon as you save.</p>
     </div>
-    <a class="primary" href="{% url 'navigation_add' %}">+ Create content</a>
+    <a class="primary" href="{% url 'navigation_add' %}"><i class="fa-solid fa-plus" aria-hidden="true"></i> Create content</a>
 </div>
+
+<section class="panel guide" aria-labelledby="guide-title">
+    <small>START HERE</small>
+    <h2 id="guide-title">How the website is organised</h2>
+    <ol class="guide-steps">
+        <li>
+            <span class="step-no">1</span>
+            <div><b>Sections</b><p>The top menu of the website (e.g. Human Resources). Change a section's name or image in <a href="{% url 'navigation_list' %}">Navigation</a>.</p></div>
+        </li>
+        <li>
+            <span class="step-no">2</span>
+            <div><b>Menu items</b><p>The rows inside a section. An item can be a group, a page, a document, a link or an image.</p></div>
+        </li>
+        <li>
+            <span class="step-no">3</span>
+            <div><b>Files &amp; links</b><p>Attach the PDF, web address, image or email address an item opens in <a href="{% url 'navigation_documents_list' %}">Navigation documents</a>, <a href="{% url 'navigation_links_list' %}">links</a>, <a href="{% url 'navigation_images_list' %}">images</a> or <a href="{% url 'navigation_emails_list' %}">emails</a>.</p></div>
+        </li>
+        <li>
+            <span class="step-no">4</span>
+            <div><b>Pages</b><p>Longer content with its own <a href="{% url 'page_documents_list' %}">documents</a>, <a href="{% url 'page_links_list' %}">links</a> and <a href="{% url 'page_images_list' %}">images</a>. Manage in <a href="{% url 'page_list' %}">Pages</a>.</p></div>
+        </li>
+    </ol>
+</section>
+
 <div class="stats">
     <div><i class="fa-solid fa-sitemap"></i><strong>{{ counts.navigation }}</strong><span>Navigation Items</span></div>
     <div><i class="fa-regular fa-file-lines"></i><strong>{{ counts.pages }}</strong><span>Pages</span></div>
@@ -26,11 +50,11 @@
 
         <small>QUICK ACTIONS</small>
 
-        <h2>Build faster</h2>
+        <h2>What would you like to do?</h2>
+
+        <h3 class="quick-title"><i class="fa-solid fa-plus" aria-hidden="true"></i> Create something new</h3>
 
         <div class="quick">
-
-            <!-- CREATE -->
 
             <a href="{% url 'navbar_add' %}">
                 New Navbar
@@ -44,21 +68,6 @@
 
             <a href="{% url 'page_add' %}">
                 New Page
-                <b>→</b>
-            </a>
-
-            <a href="{% url 'corporate_directory_management' %}">
-                Corporate Directory
-                <b>→</b>
-            </a>
-
-            <a href="{% url 'organization_structure_management' %}">
-                Organization Structure
-                <b>→</b>
-            </a>
-
-            <a href="{% url 'public_relations_management' %}">
-                Public Relations Archive
                 <b>→</b>
             </a>
 
@@ -88,12 +97,15 @@
             </a>
 
             <a href="{% url 'navigation_links_add' %}">
-    New Navigation Link
-    <b>→</b>
-</a>
+                New Navigation Link
+                <b>→</b>
+            </a>
 
+        </div>
 
-            <!-- MANAGE -->
+        <h3 class="quick-title"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Manage existing content</h3>
+
+        <div class="quick">
 
             <a href="{% url 'navbars' %}">
                 Manage Navbars
@@ -107,6 +119,21 @@
 
             <a href="{% url 'page_list' %}">
                 Manage Pages
+                <b>→</b>
+            </a>
+
+            <a href="{% url 'corporate_directory_management' %}">
+                Corporate Directory
+                <b>→</b>
+            </a>
+
+            <a href="{% url 'organization_structure_management' %}">
+                Organization Structure
+                <b>→</b>
+            </a>
+
+            <a href="{% url 'public_relations_management' %}">
+                Public Relations Archive
                 <b>→</b>
             </a>
 
@@ -150,7 +177,7 @@
             <div class="health">
 
                 <span>
-                    {{ k|cut:'_'|title }}
+                    {% if k == 'active_navigation' %}Active navigation items{% elif k == 'published_banners' %}Published banners{% elif k == 'pages_without_images' %}Pages without an image{% elif k == 'pages_without_resources' %}Pages without files or links{% elif k == 'banners_without_buttons' %}Banners without buttons{% elif k == 'inactive_navigation' %}Hidden (inactive) navigation items{% else %}{{ k|cut:'_'|title }}{% endif %}
                 </span>
 
                 <b>
@@ -169,7 +196,7 @@
     <h2>Recent activity</h2>
     {% for a in activities %}
     <div class="activity">
-        <span></span>
+        <span class="dot-{{ a.action }}"></span>
         <div><b>{{ a.object_type }} {{ a.action }}</b><small>{{ a.object_name }}</small></div>
         <time>{{ a.created_at|date:'d M · H:i' }}</time>
     </div>

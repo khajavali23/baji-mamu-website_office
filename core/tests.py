@@ -1313,3 +1313,134 @@ class DashboardAttachedResourceLinksTests(TestCase):
         self.assertTrue(document.document.name.endswith('Company_Brief_V6.pdf'))
         section = self.client.get(reverse('navbar_detail', args=[self.navbar.pk]))
         self.assertContains(section, document.document.url)
+
+
+class EmailContentTypeTests(TestCase):
+    """NavigationEmail / PageEmail follow the document/link/image workflow."""
+
+    def setUp(self):
+        from .models import NavigationEmail, PageEmail
+        self.NavigationEmail, self.PageEmail = NavigationEmail, PageEmail
+        self.navbar = Navbar.objects.create(name='IT', order=1)
+        self.item = NavigationItem.objects.create(navbar=self.navbar, name='IT Support', item_type='email')
+        self.page_item = NavigationItem.objects.create(navbar=self.navbar, name='Help', item_type='page', order=2)
+        self.page = NavigationPage.objects.create(navigation_item=self.page_item, heading='Help Desk')
+        self.client.force_login(get_user_model().objects.create_user(username='mailadmin', password='pw'))
+
+    def nav_data(self, **kw):
+        d = {'navigation_item': self.item.pk, 'name': 'IT Support', 'email': 'it@arabinvest.example',
+             'subject': '', 'body': '', 'order': 0}
+        d.update(kw)
+        return d
+
+    def page_data(self, **kw):
+        d = {'page': self.page.pk, 'name': 'Help desk', 'email': 'help@arabinvest.example',
+             'subject': '', 'body': '', 'order': 0}
+        d.update(kw)
+        return d
+
+    def test_navigation_email_create_edit_and_duplicate_blocked(self):
+        r = self.client.post(reverse('navigation_emails_add'), self.nav_data())
+        self.assertRedirects(r, reverse('navigation_emails_list'))
+        email = self.NavigationEmail.objects.get(navigation_item=self.item)
+        r = self.client.post(reverse('navigation_emails_edit', args=[email.pk]),
+                             self.nav_data(email='support@arabinvest.example', subject='Laptop & VPN',
+                                           body='Hello,\nmy laptop needs help.'))
+        self.assertEqual(r.status_code, 302)
+        email.refresh_from_db()
+        self.assertEqual(email.email, 'support@arabinvest.example')
+        self.assertEqual(email.subject, 'Laptop & VPN')
+        # A second email on the same menu item is rejected by the form.
+        r = self.client.post(reverse('navigation_emails_add'), self.nav_data(name='Other'))
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, 'already exists')
+        self.assertEqual(self.NavigationEmail.objects.filter(navigation_item=self.item).count(), 1)
+
+    def test_invalid_address_and_wrong_item_type_rejected(self):
+        r = self.client.post(reverse('navigation_emails_add'), self.nav_data(email='not-an-email'))
+        self.assertEqual(r.status_code, 200)
+        r = self.client.post(reverse('navigation_emails_add'), self.nav_data(navigation_item=self.page_item.pk))
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(self.NavigationEmail.objects.exists())
+
+    def test_tree_shows_add_then_edit_email(self):
+        tree = self.client.get(reverse('navigation_list'))
+        self.assertContains(tree, reverse('navigation_emails_add') + '">+ Email</a>')
+        email = self.NavigationEmail.objects.create(navigation_item=self.item, name='IT', email='it@arabinvest.example')
+        tree = self.client.get(reverse('navigation_list'))
+        self.assertContains(tree, reverse('navigation_emails_edit', args=[email.pk]))
+        self.assertContains(tree, 'Edit email</a>')
+        self.assertContains(tree, 'badge t-email')
+
+    def test_page_email_create_edit_reorder_delete(self):
+        self.client.post(reverse('page_emails_add'), self.page_data(name='B desk', order=1))
+        self.client.post(reverse('page_emails_add'), self.page_data(name='A desk', order=2))
+        self.assertEqual([e.name for e in self.page.emails.all()], ['B desk', 'A desk'])
+        first = self.page.emails.get(name='A desk')
+        r = self.client.post(reverse('page_emails_edit', args=[first.pk]),
+                             self.page_data(name='A desk', email='new@arabinvest.example', order=0))
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual([e.name for e in self.page.emails.all()], ['A desk', 'B desk'])
+        self.assertEqual(self.page.emails.get(name='A desk').email, 'new@arabinvest.example')
+        r = self.client.post(reverse('page_emails_delete', args=[first.pk]))
+        self.assertRedirects(r, reverse('page_emails_list'))
+        self.assertEqual(list(self.page.emails.values_list('name', flat=True)), ['B desk'])
+        self.assertTrue(ActivityLog.objects.filter(action='deleted', object_type='PageEmail').exists())
+
+    def test_mailto_url_is_encoded(self):
+        email = self.PageEmail(page=self.page, name='x', email='hr.team@arabinvest.example',
+                               subject='Leave request & "approval"', body='Dear HR,\nLine 2?=#')
+        self.assertEqual(
+            email.mailto_url,
+            'mailto:hr.team@arabinvest.example?subject=Leave%20request%20%26%20%22approval%22'
+            '&body=Dear%20HR%2C%0D%0ALine%202%3F%3D%23',
+        )
+        self.assertEqual(self.PageEmail(page=self.page, name='x', email='a@b.example').mailto_url, 'mailto:a@b.example')
+
+    def test_frontend_renders_escaped_mailto(self):
+        self.NavigationEmail.objects.create(navigation_item=self.item, name='IT Support',
+                                            email='it@arabinvest.example', subject='A & B <x>')
+        self.PageEmail.objects.create(page=self.page, name='Help desk', email='help@arabinvest.example', subject='Hi there')
+        section = self.client.get(reverse('navbar_detail', args=[self.navbar.pk]))
+        self.assertContains(section, 'href="mailto:it@arabinvest.example?subject=A%20%26%20B%20%3Cx%3E"')
+        self.assertContains(section, 'href="mailto:help@arabinvest.example?subject=Hi%20there"')
+        page = self.client.get(reverse('page_detail', args=[self.page.pk]))
+        self.assertContains(page, 'href="mailto:help@arabinvest.example?subject=Hi%20there"')
+        detail = self.client.get(reverse('navigation_detail', args=[self.item.pk]))
+        self.assertEqual(detail.status_code, 302)
+        self.assertTrue(detail['Location'].startswith('mailto:it@arabinvest.example?subject='))
+
+    def test_login_required(self):
+        email = self.PageEmail.objects.create(page=self.page, name='x', email='a@b.example')
+        self.client.logout()
+        for name, args in [('page_emails_list', []), ('page_emails_add', []), ('page_emails_edit', [email.pk]),
+                           ('navigation_emails_list', []), ('navigation_emails_add', [])]:
+            r = self.client.get(reverse(name, args=args))
+            self.assertEqual(r.status_code, 302, name)
+            self.assertIn('/login', r['Location'], name)
+        r = self.client.post(reverse('page_emails_delete', args=[email.pk]))
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(self.PageEmail.objects.filter(pk=email.pk).exists())
+
+    def test_dashboard_screens_render(self):
+        email = self.PageEmail.objects.create(page=self.page, name='x', email='a@b.example', subject='S')
+        nav = self.NavigationEmail.objects.create(navigation_item=self.item, name='IT', email='it@b.example')
+        for name, args in [('page_emails_list', []), ('page_emails_add', []), ('page_emails_edit', [email.pk]),
+                           ('navigation_emails_list', []), ('navigation_emails_add', []),
+                           ('navigation_emails_edit', [nav.pk])]:
+            self.assertEqual(self.client.get(reverse(name, args=args)).status_code, 200, name)
+        self.assertContains(self.client.get(reverse('page_emails_list')), 'href="mailto:a@b.example?subject=S"')
+        self.assertContains(self.client.get(reverse('navigation_emails_edit', args=[nav.pk])), 'Edit navigation email')
+
+    def test_container_with_attached_page_lists_page_emails_on_section(self):
+        # Mirrors GRC: a Child / Container item that also has a page attached.
+        group = NavigationItem.objects.create(navbar=self.navbar, name='GRC group', item_type='child', order=3)
+        NavigationItem.objects.create(navbar=self.navbar, parent=group, name='Policy A', item_type='document')
+        grc_page = NavigationPage.objects.create(navigation_item=group, heading='GRC')
+        self.PageEmail.objects.create(page=grc_page, name='Compliance Officer', email='compliance@arabinvest.example', subject='Question')
+        section = self.client.get(reverse('navbar_detail', args=[self.navbar.pk])).content.decode()
+        group_html = section[section.index('<span>GRC group</span>'):]
+        group_html = group_html[:group_html.index('</details>')]
+        self.assertIn('Policy A', group_html)
+        self.assertIn('href="mailto:compliance@arabinvest.example?subject=Question"', group_html)
+        self.assertEqual(section.count('mailto:compliance@arabinvest.example'), 1)

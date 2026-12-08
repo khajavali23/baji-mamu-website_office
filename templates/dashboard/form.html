@@ -2,16 +2,23 @@
 
 {% block content %}
 
-<div class="head">
+{% with rk=request.resolver_match.kwargs.key %}
+<div class="head head-form">
     <div>
-        <small>CMS / FORM</small>
-        <h1>{{ title }}</h1>
+        <small>
+            {% if rk %}<a class="crumb-back" href="{% url rk|add:'_list' %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to list</a> · {% endif %}CMS / {% if object %}EDIT{% else %}CREATE{% endif %}
+        </small>
+        <h1>{% if title == 'Edit NavigationDocument' %}Edit navigation document{% elif title == 'Edit NavigationLink' %}Edit navigation link{% elif title == 'Edit NavigationImage' %}Edit navigation image{% elif title == 'Edit PageDocument' %}Edit page document{% elif title == 'Edit PageLink' %}Edit page link{% elif title == 'Edit PageImage' %}Edit page image{% elif title == 'Edit NavigationEmail' %}Edit navigation email{% elif title == 'Edit PageEmail' %}Edit page email{% elif title == 'Edit PRDocument' %}Edit PR document{% elif title == 'Edit PRDocumentCategory' %}Edit PR category{% elif title == 'Edit DirectoryEmployee' %}Edit employee{% elif title == 'Edit Department' %}Edit department{% elif title == 'Edit Subdepartment' %}Edit subdepartment{% else %}{{ title }}{% endif %}</h1>
+        {% if object %}<p>Editing: <b>{{ object }}</b></p>{% else %}<p>Fill in the details below to create a new record.</p>{% endif %}
     </div>
 </div>
+{% endwith %}
 
 <form method="post" enctype="multipart/form-data" class="form-card">
 
     {% csrf_token %}
+
+    <p class="form-intro"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Fields marked <span class="req">*</span> are required. Nothing is saved until you press <b>Save changes</b>.</p>
 
     {% if form.non_field_errors %}
         <div class="error-box">
@@ -21,15 +28,18 @@
 
     {% for field in form %}
 
-        <label>
+        <label class="field field-{{ field.widget_type }}{% if field.errors %} has-error{% endif %}">
 
-            {{ field.label }}
-
-            {% if field.field.required %}
-                *
-            {% endif %}
+            <span class="field-label">{{ field.label }}{% if field.field.required %} <span class="req" title="Required">*</span>{% endif %}</span>
 
             {{ field }}
+
+            {% if field.widget_type == 'clearablefile' or field.widget_type == 'file' %}
+                <span class="file-hint">
+                    <i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i>
+                    {% if field.value %}A file is already attached. To replace it, choose a new file and press Save changes — the record itself stays the same.{% else %}Choose a file from your computer, then press Save changes.{% endif %}
+                </span>
+            {% endif %}
 
             {% if title == 'Edit Navbar' and field.name == 'image' %}
                 <div class="section-image-preview" aria-live="polite">
@@ -109,7 +119,7 @@
             type="submit"
             class="primary"
         >
-            Save changes →
+            <i class="fa-solid fa-check" aria-hidden="true"></i> Save changes
         </button>
 
     </div>
