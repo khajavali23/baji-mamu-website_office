@@ -10,15 +10,48 @@ except Exception:
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.getenv('SECRET_KEY', 'dev-only-change-me')
-DEBUG = os.getenv('DEBUG', 'True').lower() in {'1', 'true', 'yes'}
+def env_bool(name, default=False):
+    return os.getenv(name, str(default)).strip().lower() in {'1', 'true', 'yes', 'on'}
 
-ALLOWED_HOSTS = [
-    "localhost",
-    "127.0.0.1",
-    "0.0.0.0",
-    "gem-assure-coral-coordinator.trycloudflare.com",
-]
+
+def env_list(name, default=''):
+    return [item.strip() for item in os.getenv(name, default).split(',') if item.strip()]
+
+
+DEV_SECRET_KEY = 'dev-only-change-me'
+SECRET_KEY = os.getenv('SECRET_KEY', DEV_SECRET_KEY)
+DEBUG = env_bool('DEBUG', True)
+
+if not DEBUG and SECRET_KEY == DEV_SECRET_KEY:
+    from django.core.exceptions import ImproperlyConfigured
+    raise ImproperlyConfigured('Set a strong SECRET_KEY in .env before running with DEBUG=False.')
+
+# Hosts and trusted origins come from .env in production, e.g.
+#   ALLOWED_HOSTS=127.0.0.1,localhost,.trycloudflare.com
+#   CSRF_TRUSTED_ORIGINS=https://*.trycloudflare.com
+ALLOWED_HOSTS = env_list(
+    'ALLOWED_HOSTS',
+    'localhost,127.0.0.1,0.0.0.0,gem-assure-coral-coordinator.trycloudflare.com',
+)
+CSRF_TRUSTED_ORIGINS = env_list('CSRF_TRUSTED_ORIGINS')
+
+# Behind an HTTPS proxy or tunnel (e.g. Cloudflare Tunnel), which sets
+# X-Forwarded-Proto. Only enable when the app is reachable solely through it.
+if env_bool('BEHIND_HTTPS_PROXY'):
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+SESSION_COOKIE_SECURE = env_bool('SESSION_COOKIE_SECURE', False)
+CSRF_COOKIE_SECURE = env_bool('CSRF_COOKIE_SECURE', False)
+SECURE_SSL_REDIRECT = env_bool('SECURE_SSL_REDIRECT', False)
+SECURE_HSTS_SECONDS = int(os.getenv('SECURE_HSTS_SECONDS', '0'))
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = 'same-origin'
+SESSION_COOKIE_HTTPONLY = True
+X_FRAME_OPTIONS = 'DENY'
+
+# Serve /static/ and /media/ from Django when DEBUG is off and there is no
+# separate web server (single-machine deployment).
+SERVE_FILES = env_bool('SERVE_FILES', False)
 
 
 INSTALLED_APPS = [
