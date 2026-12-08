@@ -1375,7 +1375,7 @@ class SectionPageDesignTests(TestCase):
         self.assertContains(response, 'consolidated-resource consolidated-resource-empty')
         self.assertNotContains(response, 'Hidden Child')
         self.assertNotContains(response, 'Inactive Top Item')
-        self.assertContains(response, 'css/site.css?v=18')
+        self.assertContains(response, 'css/site.css?v=19')
 
     def test_page_item_still_shows_its_content_and_resources(self):
         page_item = self.item('Governance, Risk, and Compliance', 'page')

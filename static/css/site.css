@@ -6287,6 +6287,7 @@ body.home-page-open {
     padding: 90px 0 110px;
     background: var(--pr-bg);
     color: #fff;
+     padding: 66px max(24px, calc((100% - 1152px) / 2)) 56px;
 }
 
 .pr-layout {
@@ -6387,7 +6388,7 @@ body.home-page-open {
     background: none;
     color: #fff;
     font: inherit;
-    font-size: clamp(19px, 1.75vw, 25px);
+    font-size: 19px;
     font-weight: 500;
     line-height: 1.5;
     text-align: left;
