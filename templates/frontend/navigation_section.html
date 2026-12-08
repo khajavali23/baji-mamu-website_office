@@ -1,11 +1,14 @@
 {% extends 'frontend/base.html' %}
 {% block title %}{% if navbar.name == 'PR' %}Public Relations{% else %}{{ navbar.name }}{% endif %} · Arab Invest Intranet{% endblock %}
 {% block content %}
-<section class="consolidated-section" aria-labelledby="navbar-section-title">
+<section class="consolidated-section{% if navbar.background_image %} has-background-image{% endif %}"{% if navbar.background_image %} style="--section-background-image: url('{{ navbar.background_image.url }}')"{% endif %} aria-labelledby="navbar-section-title">
     <div class="consolidated-section-inner">
-        <header class="consolidated-section-heading">
+        <header class="consolidated-section-heading{% if navbar.description.strip %} has-intro{% endif %}">
             <span class="consolidated-section-eyebrow">Arab Invest Intranet</span>
             <h1 id="navbar-section-title">{% if navbar.name == 'PR' %}Public Relations{% else %}{{ navbar.name }}{% endif %}</h1>
+            {% if navbar.description.strip %}
+                <p class="consolidated-section-intro">{{ navbar.description.strip|linebreaksbr }}</p>
+            {% endif %}
         </header>
 
         {% if navbar.image %}

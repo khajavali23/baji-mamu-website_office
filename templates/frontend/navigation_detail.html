@@ -1,4 +1,5 @@
 {% extends 'frontend/base.html' %}{% block content %}
+{% if item.background_image %}<div class="page-background-image" style="--section-background-image: url('{{ item.background_image.url }}')">{% endif %}
 <section class="page">
     <div class="crumbs">
         <a href="{% url 'home' %}">Home</a>{% for x in breadcrumbs %}<span>/</span><b>{{ x.name }}</b>{% endfor %}
@@ -14,4 +15,5 @@
         {% endfor %}
     </div>
 </section>
+{% if item.background_image %}</div>{% endif %}
 {% endblock %}

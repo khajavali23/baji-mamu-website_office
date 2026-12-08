@@ -1511,3 +1511,6 @@ input[type="file"].form-control::file-selector-button:hover { background: var(--
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation-duration: .01ms !important; }
 }
+
+/* Public Relations dashboard: page introduction & background form above the panels. */
+.pr-page-settings { margin-bottom: 24px; }

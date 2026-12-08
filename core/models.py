@@ -17,6 +17,8 @@ class Stamp(models.Model):
 
 class Navbar(Stamp):
     name=models.CharField(max_length=120); url=models.CharField(max_length=500,blank=True); order=models.PositiveIntegerField(default=0); is_active=models.BooleanField(default=True); image=models.ImageField(upload_to='section-images/',blank=True,null=True)
+    background_image=models.ImageField(upload_to='section-images/',blank=True,null=True)
+    description=models.TextField(blank=True,default='')
     class Meta: ordering=('order','name')
     def __str__(self): return self.name
 
@@ -57,6 +59,12 @@ class NavigationItem(Stamp):
     order = models.PositiveIntegerField(default=0)
 
     is_active = models.BooleanField(default=True)
+
+    background_image = models.ImageField(
+        upload_to='navigation-images/',
+        blank=True,
+        null=True
+    )
 
     class Meta:
         ordering = ('order', 'name')
@@ -107,6 +115,11 @@ class NavigationPage(Stamp):
     heading = models.CharField(max_length=220)
     content = models.TextField(blank=True)
     image = models.ImageField(
+        upload_to='pages/',
+        blank=True,
+        null=True
+    )
+    background_image = models.ImageField(
         upload_to='pages/',
         blank=True,
         null=True
@@ -402,6 +415,12 @@ class PRAnnualReportFeature(Stamp):
         help_text='Shown before the year, e.g. "Annual Report" → "Annual Report 2025".',
     )
     english_image = models.ImageField('English report image', upload_to='pr-annual-report/', blank=True)
+    english_pdf = models.FileField(
+        'English report PDF',
+        upload_to='pr-annual-report/',
+        blank=True,
+        validators=[FileExtensionValidator(allowed_extensions=['pdf'])],
+    )
     arabic_title = models.CharField(
         'Arabic report name',
         max_length=200,
@@ -409,6 +428,12 @@ class PRAnnualReportFeature(Stamp):
         help_text='Shown before the year when the Arabic tab is selected.',
     )
     arabic_image = models.ImageField('Arabic report image', upload_to='pr-annual-report/', blank=True)
+    arabic_pdf = models.FileField(
+        'Arabic report PDF',
+        upload_to='pr-annual-report/',
+        blank=True,
+        validators=[FileExtensionValidator(allowed_extensions=['pdf'])],
+    )
 
     class Meta:
         verbose_name = 'PR annual report section'
@@ -429,6 +454,18 @@ class PRAnnualReportFeature(Stamp):
         if language not in self.LANGUAGES:
             return None
         field = self.arabic_image if language == 'ar' else self.english_image
+        if not field:
+            return None
+        try:
+            return field if field.storage.exists(field.name) else None
+        except Exception:
+            return None
+
+    def pdf_for(self, language):
+        """The stored PDF for 'en' or 'ar', or None when absent or missing on disk."""
+        if language not in self.LANGUAGES:
+            return None
+        field = self.arabic_pdf if language == 'ar' else self.english_pdf
         if not field:
             return None
         try:

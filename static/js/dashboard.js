@@ -1,7 +1,6 @@
 (()=>{const side=document.getElementById('side');document.getElementById('mobileSide')?.addEventListener('click',()=>side.classList.toggle('open'));document.getElementById('collapse')?.addEventListener('click',()=>side.classList.toggle('collapsed'));const c=document.getElementById('createBtn');c?.addEventListener('click',e=>{e.stopPropagation();c.parentElement.classList.toggle('open')});document.addEventListener('click',()=>c?.parentElement.classList.remove('open'));const type=document.querySelector('[name="button_type"]');if(type){const fields={url:'url',page:'page',document:'document',image:'image',email:'email'};const sync=()=>Object.entries(fields).forEach(([k,n])=>{const el=document.querySelector('[name="'+n+'"]')?.closest('label');if(el)el.style.display=k===type.value?'block':'none'});type.addEventListener('change',sync);sync()}})();
 
-(() => {
-    const input = document.querySelector('[data-section-image-input]');
+document.querySelectorAll('[data-section-image-input]').forEach((input) => {
     const preview = input
         ? document.getElementById(input.dataset.previewTarget || 'section-image-preview')
         : null;
@@ -73,4 +72,4 @@
             showOriginalPreview();
         }
     });
-})();
+});

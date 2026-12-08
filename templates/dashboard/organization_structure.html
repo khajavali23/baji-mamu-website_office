@@ -41,5 +41,20 @@
             <a href="{% url 'organization_subdepartments_add' %}">Add subdepartment <b>→</b></a>
         </div>
     </section>
+
+    <section class="panel">
+        <small>PAGE BACKGROUND</small>
+        <h2>Organization page</h2>
+        {% if organization_page and organization_page.background_image %}
+            <img class="directory-admin-image" src="{{ organization_page.background_image.url }}" alt="Current Organization Structure background image">
+        {% else %}
+            <p class="directory-admin-empty">No background image has been uploaded.</p>
+        {% endif %}
+        <div class="quick">
+            {% if organization_page %}
+                <a href="{% url 'page_edit' organization_page.pk %}">Manage page and background image <b>→</b></a>
+            {% endif %}
+        </div>
+    </section>
 </div>
 {% endblock %}

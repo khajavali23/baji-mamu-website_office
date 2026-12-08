@@ -1,4 +1,5 @@
 {% extends 'frontend/base.html' %}{% block title %}{{ page.heading }} · Arab Invest{% endblock %}{% block content %}
+{% if page.background_image %}<div class="page-background-image" style="--section-background-image: url('{{ page.background_image.url }}')">{% endif %}
 <section class="page">
     <div class="crumbs">
         <a href="{% url 'home' %}">Home</a>{% for x in breadcrumbs %}<span>/</span><b>{{ x.name }}</b>{% endfor %}
@@ -36,4 +37,5 @@
     </section>
     {% endif %}
 </section>
+{% if page.background_image %}</div>{% endif %}
 {% endblock %}

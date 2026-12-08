@@ -275,7 +275,7 @@ button {
 }
 
 .nav-group.is-active::before {
-    top: calc(50% + 23px);
+    top: calc(70% + 23px);
     right: 17px;
     left: 17px;
     height: 2.5px;
@@ -283,7 +283,7 @@ button {
 }
 
 .nav-group.is-active::after {
-    top: calc(50% + 16px);
+    top: calc(68% + 16px);
     border-right: 10.5px solid transparent;
     border-bottom: 9.5px solid #770032;
     border-left: 10.5px solid transparent;
@@ -5541,10 +5541,12 @@ body.home-page-open {
 }
 
 .organization-structure-title {
-    margin: 0 0 25px;
-    color: #fff;
-    font-size: 20px;
-    font-weight: 600;
+        max-width: 420px;
+    margin: 18px 0 34px;
+    color: rgba(255, 255, 255, .82);
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.65;
 }
 
 .organization-ceo {
@@ -5692,10 +5694,12 @@ body.home-page-open {
 }
 
 .corporate-directory-subtitle {
-    margin: 0;
-    color: #f1f3ed;
-    font-size: 18px;
-    line-height: 1.55;
+        max-width: 420px;
+    margin: 18px 0 34px;
+    color: rgba(255, 255, 255, .82);
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.65;
 }
 
 .corporate-directory-image {
@@ -5714,6 +5718,7 @@ body.home-page-open {
     height: auto;
     max-height: 340px;
     object-fit: contain;
+    border-radius: 20px;
 }
 
 .corporate-directory-image p {
@@ -5740,8 +5745,8 @@ body.home-page-open {
 }
 
 .directory-search {
-    display: flex;
-    min-height: 46px;
+        display: flex;
+    min-height: 50px;
     align-items: center;
     gap: 12px;
     margin-bottom: 22px;
@@ -5749,6 +5754,8 @@ body.home-page-open {
     border: 1px solid rgba(255, 255, 255, .34);
     background: rgba(4, 31, 28, .42);
     color: rgba(255, 255, 255, .72);
+    border-radius: 10px;
+    margin-right: 30px;
 }
 
 .directory-search input {
@@ -5767,13 +5774,14 @@ body.home-page-open {
 }
 
 .directory-results {
-    display: grid;
-    max-height: 430px;
-    gap: 3px;
+        display: grid;
+    max-height: 435px;
+    gap: 5px;
     overflow-y: auto;
-    padding-right: 7px;
+    padding-right: 30px;
     scrollbar-color: #16834b #d9e2dd;
-    scrollbar-width: thin;
+    scrollbar-width: auto;
+    border-radius: 6px;
 }
 
 .directory-results::-webkit-scrollbar {
@@ -5799,6 +5807,7 @@ body.home-page-open {
     color: #fff;
     font-size: 14px;
     font-weight: 600;
+    border-radius: 10px;
 }
 
 .directory-employee strong {
@@ -6362,14 +6371,15 @@ body.home-page-open {
     display: flex;
     align-items: center;
     justify-content: center;
-    aspect-ratio: 517 / 293;
+   
     margin-top: 11px;
-    background: var(--pr-mint);
+   
+    border-radius: 10px;
 }
 .pr-feature-preview img[hidden], .pr-feature-missing[hidden] { display: none; }
 .pr-feature-missing { margin: 0; color: #4b5d58; font-size: 15px; }
 .pr-feature-tab:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.pr-feature-preview img { display: block; height: 87%; width: auto; max-width: 100%; object-fit: contain; }
+.pr-feature-preview img { display: block; height: 87%; width: auto; max-width: 100%; object-fit: contain; border-radius: 20px; }
 
 /* ---------- category tabs ---------- */
 .pr-archive { min-width: 0; }
@@ -6437,7 +6447,7 @@ body.home-page-open {
     display: block;
     aspect-ratio: 135 / 142;
     overflow: hidden;
-    background: var(--pr-green);
+    border-radius: 20px;
 }
 .pr-document-tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
 a.pr-document-tile:hover img { filter: brightness(1.06); }
@@ -6520,3 +6530,128 @@ a.pr-document-tile:hover img { filter: brightness(1.06); }
 .nav-group:has(a[href*="procurement"]) .nav-dropdown {
     display: none !important;
 }
+
+/* =========================================================
+   PAGE BACKGROUND IMAGES (optional, uploaded in the CMS)
+   One treatment for every page that has its own Background Image:
+   Navbar section pages (Navbar.background_image), Corporate Directory,
+   Organization Structure and content pages (NavigationPage.background_image),
+   navigation container pages (NavigationItem.background_image) and the
+   Public Relations reports page (the "PR" navbar's image).
+   The image fills the page's main area (cover, centred) under a shade
+   in the page's own colour so text stays readable. Pages without an
+   image do not get these classes and keep their current appearance.
+========================================================= */
+
+/* Dark (deep-green) pages: shade stronger on the left, where the headings sit. */
+.consolidated-section.has-background-image,
+.corporate-directory-main.has-background-image,
+.organization-structure-page.has-background-image,
+.pr-page.has-background-image {
+    background-color: #0e2f2a;
+    background-image:
+        linear-gradient(90deg, rgba(14, 47, 42, .55) 0%, rgba(14, 47, 42, .25) 55%, rgba(14, 47, 42, .10) 100%),
+        var(--section-background-image);
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: cover;
+}
+
+/* Light (white) content and navigation pages: a white shade keeps dark text readable.
+   The wrapper is only rendered when the page has a background image. */
+.page-background-image {
+    background-color: #fff;
+    background-image:
+        linear-gradient(rgba(255, 255, 255, .84), rgba(255, 255, 255, .84)),
+        var(--section-background-image);
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: cover;
+}
+
+.page-background-image > .page {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+@media (max-width: 768px) {
+    .consolidated-section.has-background-image,
+    .corporate-directory-main.has-background-image,
+    .organization-structure-page.has-background-image,
+    .pr-page.has-background-image {
+        background-image:
+            linear-gradient(rgba(14, 47, 42, .45), rgba(14, 47, 42, .45)),
+            var(--section-background-image);
+    }
+}
+
+/* =========================================================
+   SECTION PAGE – INTRODUCTORY PARAGRAPH (Navbar.description)
+   Shown below the section title only when the navbar has a
+   description. Without one, the heading keeps its two-line
+   title box and the page looks exactly as before.
+========================================================= */
+.consolidated-section-heading.has-intro h1 {
+    min-height: 0;
+}
+
+.consolidated-section-intro {
+    max-width: 420px;
+    margin: 18px 0 34px;
+    color: rgba(255, 255, 255, .82);
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.65;
+}
+
+@media (max-width: 768px) {
+    .consolidated-section-intro {
+        max-width: none;
+        margin: 14px 0 0;
+        font-size: 14px;
+    }
+}
+
+/* =========================================================
+   PUBLIC RELATIONS – INTRODUCTORY PARAGRAPH (PR Navbar.description)
+   Shown below the page heading only when the PR navbar has a
+   description; without one the page is unchanged.
+========================================================= */
+.pr-intro-description {
+    max-width: 420px;
+    margin: 18px 0 0;
+    color: rgba(255, 255, 255, .82);
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.65;
+}
+
+/* Tablet: keep the paragraph in the left column, under the heading,
+   and let the Annual Report block span the extra row beside it. */
+@media (max-width: 1180px) and (min-width: 761px) {
+    .pr-intro.has-description { grid-template-rows: auto auto 1fr; }
+    .pr-intro.has-description > .pr-intro-description { grid-column: 1; }
+    .pr-intro.has-description > .pr-feature { grid-row: 1 / span 3; }
+}
+
+@media (max-width: 760px) {
+    .pr-intro-description { max-width: none; margin-top: 14px; font-size: 14px; }
+}
+
+/* =========================================================
+   PUBLIC RELATIONS – ANNUAL REPORT PDF (selected language)
+========================================================= */
+.pr-feature-pdf { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 14px; }
+.pr-feature-pdf[hidden] { display: none; }
+.pr-feature-pdf-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 500;
+    text-decoration: none;
+}
+.pr-feature-pdf-link i { color: var(--pr-green); }
+.pr-feature-pdf-link:hover { color: var(--pr-green); text-decoration: underline; text-underline-offset: 4px; }
+.pr-feature-pdf-link:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }

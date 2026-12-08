@@ -20,6 +20,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const heading = feature.querySelector('#pr-feature-title span');
         const image = feature.querySelector('#pr-feature-image');
         const missing = feature.querySelector('#pr-feature-missing');
+        const pdf = feature.querySelector('#pr-feature-pdf');
+        const pdfOpen = feature.querySelector('#pr-feature-pdf-open');
+        const pdfDownload = feature.querySelector('#pr-feature-pdf-download');
         languageTabs.forEach((tab) => tab.addEventListener('click', () => {
             languageTabs.forEach((other) => {
                 const on = other === tab;
@@ -34,6 +37,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 image.alt = tab.dataset.heading;
             } else {
                 image.removeAttribute('src');
+            }
+            // Only the selected language's PDF is offered; no PDF, no links.
+            if (pdf) {
+                const hasPdf = Boolean(tab.dataset.pdfOpen);
+                pdf.hidden = !hasPdf;
+                pdfOpen.href = hasPdf ? tab.dataset.pdfOpen : '#';
+                pdfDownload.href = hasPdf ? tab.dataset.pdfDownload : '#';
             }
         }));
     }

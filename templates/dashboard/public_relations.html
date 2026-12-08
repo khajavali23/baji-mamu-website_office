@@ -15,6 +15,48 @@
     <div><i class="fa-solid fa-globe"></i><strong>{{ published_document_count }}</strong><span>Active reports on the website</span></div>
 </div>
 
+{# Introductory paragraph and background image of both PR pages: the existing "PR" Navbar record. #}
+{% if page_form %}
+<form method="post" enctype="multipart/form-data" class="form-card pr-page-settings" action="{% url 'public_relations_management' %}">
+    {% csrf_token %}
+    <small>PAGE INTRODUCTION &amp; BACKGROUND</small>
+    <h2>Public Relations pages</h2>
+    <p class="form-intro"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Saved on the <b>{{ pr_navbar.name }}</b> navbar and shown on both the <a href="{% url 'navbar_detail' pr_navbar.pk %}" target="_blank" rel="noopener">PR section page</a> and the <a href="{% url 'pr_reports' %}" target="_blank" rel="noopener">reports page</a>. Nothing is saved until you press <b>Save changes</b>.</p>
+
+    {% if page_form.non_field_errors %}<div class="error-box">{{ page_form.non_field_errors }}</div>{% endif %}
+
+    {% for field in page_form %}
+        <label class="field field-{{ field.widget_type }}{% if field.errors %} has-error{% endif %}">
+            <span class="field-label">{{ field.label }}</span>
+            {{ field }}
+            {% if field.name == 'background_image' %}
+                <div class="section-image-preview" aria-live="polite">
+                    {% if pr_navbar.background_image %}
+                        <img id="background-image-preview" src="{{ pr_navbar.background_image.url }}" data-original-src="{{ pr_navbar.background_image.url }}" alt="Current background image for the Public Relations pages">
+                        <span id="background-image-preview-label">Current background image</span>
+                    {% else %}
+                        <img id="background-image-preview" data-original-src="" alt="" hidden>
+                        <span id="background-image-preview-label">No background image uploaded.</span>
+                    {% endif %}
+                </div>
+            {% endif %}
+            {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+            {% if field.errors %}<div class="field-error">{{ field.errors }}</div>{% endif %}
+        </label>
+    {% endfor %}
+
+    <div class="form-actions">
+        <button type="submit" class="primary"><i class="fa-solid fa-check" aria-hidden="true"></i> Save changes</button>
+    </div>
+</form>
+{% else %}
+<section class="panel">
+    <small>PAGE INTRODUCTION &amp; BACKGROUND</small>
+    <h2>No “PR” navbar found</h2>
+    <p>The introduction and background image of the Public Relations pages are stored on the navbar named “PR”. Create it under Navbars to manage them here.</p>
+</section>
+{% endif %}
+
 <div class="dash-grid">
     <section class="panel">
         <small>CATEGORIES</small>

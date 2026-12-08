@@ -11,6 +11,30 @@ class Base(forms.ModelForm):
             elif isinstance(f.widget,forms.Select): f.widget.attrs['class']='form-select'
             else: f.widget.attrs['class']='form-control'
 
+
+def background_image_field(where):
+    """The optional page background image upload, shared by every page-type form.
+
+    Uses the existing image preview (dashboard.js) and the preview block in
+    dashboard/form.html, which is keyed on the field name 'background_image'.
+    """
+    return forms.ImageField(
+        label='Background Image (Optional)',
+        required=False,
+        help_text=f'Optional. Shown as the background of {where}. Leave empty to keep the standard look.',
+        widget=forms.ClearableFileInput(
+            attrs={
+                'accept': 'image/*',
+                'data-section-image-input': '',
+                'data-preview-target': 'background-image-preview',
+                'data-preview-label': 'background-image-preview-label',
+                'data-current-label': 'Current background image',
+                'data-empty-label': 'No background image uploaded.',
+            }
+        ),
+    )
+
+
 class NavbarForm(Base):
     image = forms.ImageField(
         label='Section image',
@@ -28,12 +52,18 @@ class NavbarForm(Base):
         ),
     )
 
+    background_image = background_image_field('this section page')
+
     class Meta:
         model = Navbar
-        fields = ['name', 'url', 'order', 'is_active', 'image']
+        fields = ['name', 'description', 'url', 'order', 'is_active', 'image', 'background_image']
+        labels = {'description': 'Introductory paragraph'}
+        help_texts = {'description': 'Optional. One or two short sentences shown below the section heading. Leave empty to show no paragraph.'}
+        widgets = {'description': forms.Textarea(attrs={'rows': 3})}
 
 
 class NavigationItemForm(Base):
+    background_image = background_image_field('this item’s page (used by Child / Container items)')
 
     class Meta:
         model = NavigationItem
@@ -45,6 +75,7 @@ class NavigationItemForm(Base):
             "item_type",
             "order",
             "is_active",
+            "background_image",
         ]
 
     def __init__(self, *args, **kwargs):
@@ -90,7 +121,9 @@ class NavigationPageForm(Base):
         ),
     )
 
-    class Meta: model=NavigationPage; fields=['navigation_item','heading','content','image']; widgets={'content':forms.Textarea(attrs={'rows':14})}
+    background_image = background_image_field('this page')
+
+    class Meta: model=NavigationPage; fields=['navigation_item','heading','content','image','background_image']; widgets={'content':forms.Textarea(attrs={'rows':14})}
     def __init__(self,*a,**kw):
         super().__init__(*a,**kw); self.fields['navigation_item'].queryset=NavigationItem.objects.filter(item_type='page').order_by('navbar__name','name')
 class PageDocumentForm(Base):
@@ -339,6 +372,22 @@ class PRDocumentForm(Base):
         return cleaned_data
 
 
+class PRNavbarPageForm(Base):
+    """Edits the existing "PR" Navbar record from the Public Relations dashboard.
+
+    Only the navbar's own `description` and `background_image` fields; both are
+    shown on the PR section page and on the Public Relations reports page.
+    """
+    background_image = background_image_field('the PR section page and the Public Relations reports page')
+
+    class Meta:
+        model = Navbar
+        fields = ['description', 'background_image']
+        labels = {'description': 'Introductory paragraph (Description)'}
+        help_texts = {'description': 'Optional. One or two short sentences shown below the heading on both Public Relations pages. Leave empty to show no paragraph.'}
+        widgets = {'description': forms.Textarea(attrs={'rows': 3})}
+
+
 class PRAnnualReportFeatureForm(Base):
     """The "Annual Report <year>" block: one year, two names, exactly two images.
 
@@ -348,16 +397,25 @@ class PRAnnualReportFeatureForm(Base):
 
     class Meta:
         model = PRAnnualReportFeature
-        fields = ['year', 'english_title', 'english_image', 'arabic_title', 'arabic_image']
+        fields = [
+            'year',
+            'english_title', 'english_image', 'english_pdf',
+            'arabic_title', 'arabic_image', 'arabic_pdf',
+        ]
         widgets = {
             'year': forms.NumberInput(attrs={'min': 1900, 'max': 2100}),
             'english_image': forms.FileInput(attrs={'accept': 'image/*'}),
             'arabic_image': forms.FileInput(attrs={'accept': 'image/*'}),
+            # PDFs, like the images, can only be replaced: an empty input keeps the stored file.
+            'english_pdf': forms.FileInput(attrs={'accept': 'application/pdf,.pdf'}),
+            'arabic_pdf': forms.FileInput(attrs={'accept': 'application/pdf,.pdf'}),
             'arabic_title': forms.TextInput(attrs={'dir': 'rtl', 'lang': 'ar'}),
         }
         help_texts = {
             'english_image': 'Shown when the English tab is selected (maximum 8 MB). Leave empty to keep the current image.',
             'arabic_image': 'Shown when the Arabic tab is selected (maximum 8 MB). Leave empty to keep the current image.',
+            'english_pdf': 'Optional. PDF only, maximum 8 MB. Offered below the image when the English tab is selected. Leave empty to keep the current PDF.',
+            'arabic_pdf': 'Optional. PDF only, maximum 8 MB. Offered below the image when the Arabic tab is selected. Leave empty to keep the current PDF.',
         }
 
     def _check_size(self, name):
@@ -371,4 +429,24 @@ class PRAnnualReportFeatureForm(Base):
 
     def clean_arabic_image(self):
         return self._check_size('arabic_image')
+
+    def _check_pdf(self, name):
+        pdf = self.cleaned_data.get(name)
+        if isinstance(pdf, UploadedFile):
+            if pdf.size > 8 * 1024 * 1024:
+                raise ValidationError('The PDF must be 8 MB or smaller.')
+            if not pdf.name.lower().endswith('.pdf'):
+                raise ValidationError('Upload a PDF file (.pdf).')
+            position = pdf.tell()
+            signature = pdf.read(1024)
+            pdf.seek(position)
+            if b'%PDF-' not in signature:
+                raise ValidationError('The uploaded file is not a valid PDF.')
+        return pdf
+
+    def clean_english_pdf(self):
+        return self._check_pdf('english_pdf')
+
+    def clean_arabic_pdf(self):
+        return self._check_pdf('arabic_pdf')
 

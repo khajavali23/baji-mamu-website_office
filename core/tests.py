@@ -141,6 +141,67 @@ class NavbarSectionImageTests(TestCase):
         self.assertIn('image', form.errors)
 
 
+class NavbarBackgroundImageTests(TestCase):
+    # Same setup and helpers as the section image tests, without re-running those tests.
+    setUp = NavbarSectionImageTests.setUp
+    tearDown = NavbarSectionImageTests.tearDown
+    make_image = NavbarSectionImageTests.make_image
+    navbar_form_data = NavbarSectionImageTests.navbar_form_data
+
+    def test_create_navbar_with_and_without_background_image(self):
+        add_url = reverse('navbar_add')
+        response = self.client.get(add_url)
+        self.assertContains(response, 'Background Image (Optional)')
+        self.assertContains(response, 'No background image uploaded.')
+
+        response = self.client.post(add_url, {'name': 'Plain', 'url': '', 'order': 5, 'is_active': 'on'})
+        self.assertRedirects(response, reverse('navbars'))
+        plain = Navbar.objects.get(name='Plain')
+        self.assertFalse(plain.background_image)
+
+        response = self.client.post(add_url, {
+            'name': 'Pictured', 'url': '', 'order': 6, 'is_active': 'on',
+            'background_image': self.make_image('bg.png', 'green'),
+        })
+        self.assertRedirects(response, reverse('navbars'))
+        pictured = Navbar.objects.get(name='Pictured')
+        self.assertTrue(pictured.background_image.name.startswith('section-images/'))
+        self.assertTrue((Path(self.media_dir.name) / pictured.background_image.name).is_file())
+
+    def test_edit_upload_keep_and_remove_background_image(self):
+        edit_url = reverse('navbar_edit', args=[self.navbar.pk])
+        response = self.client.post(edit_url, {**self.navbar_form_data(), 'background_image': self.make_image('bg.png')})
+        self.assertRedirects(response, reverse('navbars'))
+        self.navbar.refresh_from_db()
+        stored = self.navbar.background_image.name
+        self.assertTrue(stored)
+
+        response = self.client.get(edit_url)
+        self.assertContains(response, 'Current background image')
+        self.assertContains(response, f'src="{self.navbar.background_image.url}"')
+
+        # Saving other changes without choosing a file keeps the image.
+        response = self.client.post(edit_url, {**self.navbar_form_data(), 'order': 9})
+        self.assertRedirects(response, reverse('navbars'))
+        self.navbar.refresh_from_db()
+        self.assertEqual(self.navbar.order, 9)
+        self.assertEqual(self.navbar.background_image.name, stored)
+
+        response = self.client.post(edit_url, {**self.navbar_form_data(), 'background_image-clear': 'on'})
+        self.assertRedirects(response, reverse('navbars'))
+        self.navbar.refresh_from_db()
+        self.assertFalse(self.navbar.background_image)
+
+    def test_background_image_rejects_non_image_upload(self):
+        form = NavbarForm(
+            data=self.navbar_form_data(),
+            files={'background_image': SimpleUploadedFile('x.txt', b'not an image', content_type='text/plain')},
+            instance=self.navbar,
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn('background_image', form.errors)
+
+
 class CorporateDirectoryTests(TestCase):
     def setUp(self):
         self.media_dir = tempfile.TemporaryDirectory()
@@ -1375,7 +1436,7 @@ class SectionPageDesignTests(TestCase):
         self.assertContains(response, 'consolidated-resource consolidated-resource-empty')
         self.assertNotContains(response, 'Hidden Child')
         self.assertNotContains(response, 'Inactive Top Item')
-        self.assertContains(response, 'css/site.css?v=20')
+        self.assertContains(response, 'css/site.css?v=25')
 
     def test_page_item_still_shows_its_content_and_resources(self):
         page_item = self.item('Governance, Risk, and Compliance', 'page')
@@ -1723,3 +1784,333 @@ class EmailContentTypeTests(TestCase):
         self.assertIn('Policy A', group_html)
         self.assertIn('href="mailto:compliance@arabinvest.example?subject=Question"', group_html)
         self.assertEqual(section.count('mailto:compliance@arabinvest.example'), 1)
+
+
+class PageBackgroundImageTests(TestCase):
+    """Optional background images on every frontend page type except the homepage."""
+
+    def setUp(self):
+        self.media_dir = tempfile.TemporaryDirectory()
+        self.media_override = override_settings(MEDIA_ROOT=self.media_dir.name)
+        self.media_override.enable()
+        self.user = get_user_model().objects.create_user(username='bg-editor', password='test-password')
+        self.client.force_login(self.user)
+        self.navbar = Navbar.objects.create(name='Arab Invest', order=1)
+        self.pr_navbar = Navbar.objects.create(name='PR', order=2)
+        self.container = NavigationItem.objects.create(navbar=self.navbar, name='Explore', item_type='child')
+        self.pages = {}
+        for name in ('Corporate Directory', 'Organization Structure', 'Policies'):
+            item = NavigationItem.objects.create(navbar=self.navbar, name=name, item_type='page')
+            self.pages[name] = NavigationPage.objects.create(navigation_item=item, heading=name)
+        OrganizationStructure.objects.create(heading='CEO')
+
+    def tearDown(self):
+        self.media_override.disable()
+        self.media_dir.cleanup()
+
+    def page_data(self, page, **extra):
+        return {'navigation_item': page.navigation_item_id, 'heading': page.heading, 'content': '', **extra}
+
+    def test_each_page_saves_and_shows_its_own_background(self):
+        colours = {'Corporate Directory': 'red', 'Organization Structure': 'blue', 'Policies': 'green'}
+        for name, page in self.pages.items():
+            response = self.client.post(
+                reverse('page_edit', args=[page.pk]),
+                self.page_data(page, background_image=_png(f'{name[:4]}.png', colours[name])),
+            )
+            self.assertRedirects(response, reverse('page_list'))
+        urls = set()
+        for name, page in self.pages.items():
+            page.refresh_from_db()
+            self.assertTrue(page.background_image.name.startswith('pages/'))
+            self.assertFalse(page.image)
+            self.assertTrue((Path(self.media_dir.name) / page.background_image.name).is_file())
+            urls.add(page.background_image.url)
+            response = self.client.get(reverse('page_detail', args=[page.pk]))
+            self.assertContains(response, f"--section-background-image: url('{page.background_image.url}')", count=1)
+        self.assertEqual(len(urls), 3)
+
+        self.assertContains(self.client.get(reverse('page_detail', args=[self.pages['Corporate Directory'].pk])),
+                            'corporate-directory-main has-background-image')
+        self.assertContains(self.client.get(reverse('page_detail', args=[self.pages['Organization Structure'].pk])),
+                            'organization-structure-page has-background-image')
+        self.assertContains(self.client.get(reverse('page_detail', args=[self.pages['Policies'].pk])),
+                            'class="page-background-image"')
+
+        home = self.client.get(reverse('home'))
+        self.assertNotContains(home, '--section-background-image')
+        self.assertNotContains(home, 'has-background-image')
+
+    def test_replace_keep_and_remove_page_background(self):
+        page = self.pages['Policies']
+        edit_url = reverse('page_edit', args=[page.pk])
+        self.client.post(edit_url, self.page_data(page, background_image=_png('a.png', 'red')))
+        page.refresh_from_db()
+        first = page.background_image.name
+        self.assertContains(self.client.get(edit_url), 'Current background image')
+
+        self.client.post(edit_url, self.page_data(page, background_image=_png('b.png', 'blue')))
+        page.refresh_from_db()
+        self.assertNotEqual(page.background_image.name, first)
+        replaced = page.background_image.name
+
+        self.client.post(edit_url, self.page_data(page, heading='Policies updated'))
+        page.refresh_from_db()
+        self.assertEqual(page.heading, 'Policies updated')
+        self.assertEqual(page.background_image.name, replaced)
+
+        self.client.post(edit_url, self.page_data(page, **{'background_image-clear': 'on'}))
+        page.refresh_from_db()
+        self.assertFalse(page.background_image)
+        response = self.client.get(reverse('page_detail', args=[page.pk]))
+        self.assertNotContains(response, 'page-background-image')
+        self.assertNotContains(response, '--section-background-image')
+
+    def test_pages_without_background_are_unchanged(self):
+        for page in self.pages.values():
+            response = self.client.get(reverse('page_detail', args=[page.pk]))
+            self.assertNotContains(response, 'has-background-image')
+            self.assertNotContains(response, 'page-background-image')
+        response = self.client.get(reverse('navigation_detail', args=[self.container.pk]))
+        self.assertNotContains(response, 'page-background-image')
+        self.assertNotContains(self.client.get(reverse('pr_reports')), 'has-background-image')
+
+    def test_navigation_container_background_via_navigation_form(self):
+        edit_url = reverse('navigation_edit', args=[self.container.pk])
+        self.assertContains(self.client.get(edit_url), 'Background Image (Optional)')
+        response = self.client.post(edit_url, {
+            'navbar': self.navbar.pk, 'parent': '', 'name': 'Explore', 'item_type': 'child',
+            'order': 0, 'is_active': 'on', 'background_image': _png('nav.png', 'purple'),
+        })
+        self.assertEqual(response.status_code, 302)
+        self.container.refresh_from_db()
+        self.assertTrue(self.container.background_image.name.startswith('navigation-images/'))
+        response = self.client.get(reverse('navigation_detail', args=[self.container.pk]))
+        self.assertContains(response, f"--section-background-image: url('{self.container.background_image.url}')")
+
+    def test_pr_reports_page_uses_pr_navbar_background(self):
+        self.pr_navbar.background_image = _png('pr.png', 'orange')
+        self.pr_navbar.save()
+        response = self.client.get(reverse('pr_reports'))
+        self.assertContains(response, 'pr-page has-background-image')
+        self.assertContains(response, f"--section-background-image: url('{self.pr_navbar.background_image.url}')", count=1)
+
+    def test_organization_dashboard_links_to_page_background(self):
+        page = self.pages['Organization Structure']
+        response = self.client.get(reverse('organization_structure_management'))
+        self.assertContains(response, 'No background image has been uploaded.')
+        self.assertContains(response, reverse('page_edit', args=[page.pk]))
+        response = self.client.get(reverse('corporate_directory_management'))
+        self.assertContains(response, 'Manage page, image and background')
+
+
+class NavbarDescriptionTests(TestCase):
+    """The optional introductory paragraph below the section heading (Navbar.description)."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username='intro-editor', password='test-password')
+        self.client.force_login(self.user)
+        self.navbar = Navbar.objects.create(name='Administration', order=4)
+        self.section_url = reverse('navbar_detail', args=[self.navbar.pk])
+
+    def form_data(self, **extra):
+        return {'name': self.navbar.name, 'url': '', 'order': self.navbar.order, 'is_active': 'on', **extra}
+
+    def test_paragraph_saved_in_dashboard_is_shown_below_heading(self):
+        edit_url = reverse('navbar_edit', args=[self.navbar.pk])
+        self.assertContains(self.client.get(edit_url), 'Introductory paragraph')
+        response = self.client.post(edit_url, self.form_data(description='Submit administrative requests.'))
+        self.assertRedirects(response, reverse('navbars'))
+        self.navbar.refresh_from_db()
+        self.assertEqual(self.navbar.description, 'Submit administrative requests.')
+
+        html = self.client.get(self.section_url).content.decode()
+        self.assertIn('<p class="consolidated-section-intro">Submit administrative requests.</p>', html)
+        self.assertLess(html.index('id="navbar-section-title"'), html.index('consolidated-section-intro'))
+        self.assertIn('consolidated-section-heading has-intro', html)
+
+        self.client.post(edit_url, self.form_data(description='Updated paragraph.'))
+        self.assertContains(self.client.get(self.section_url), 'Updated paragraph.')
+        self.assertNotContains(self.client.get(self.section_url), 'Submit administrative requests.')
+
+    def test_empty_or_blank_description_renders_no_paragraph(self):
+        for value in ('', '   \n  '):
+            self.navbar.description = value
+            self.navbar.save()
+            response = self.client.get(self.section_url)
+            self.assertNotContains(response, 'consolidated-section-intro')
+            self.assertNotContains(response, 'has-intro')
+
+    def test_each_navbar_shows_its_own_paragraph(self):
+        other = Navbar.objects.create(name='IT', order=8, description='Contact the IT Service Desk.')
+        self.navbar.description = 'Submit administrative requests.'
+        self.navbar.save()
+        self.assertContains(self.client.get(self.section_url), 'Submit administrative requests.')
+        self.assertNotContains(self.client.get(self.section_url), 'Contact the IT Service Desk.')
+        self.assertContains(self.client.get(reverse('navbar_detail', args=[other.pk])), 'Contact the IT Service Desk.')
+
+
+class PublicRelationsIntroTests(TestCase):
+    """The reports page heading and intro paragraph come from the "PR" Navbar record."""
+
+    def setUp(self):
+        self.navbar = Navbar.objects.create(name='PR', order=5, description='Reports and newsletters from Public Relations.')
+
+    def test_heading_and_description_come_from_pr_navbar(self):
+        html = self.client.get(reverse('pr_reports')).content.decode()
+        self.assertIn('<h1>Public Relations</h1>', html)
+        self.assertIn('<p class="pr-intro-description">Reports and newsletters from Public Relations.</p>', html)
+        self.assertLess(html.index('<h1>Public Relations</h1>'), html.index('pr-intro-description'))
+        self.assertIn('pr-intro has-description', html)
+        # The same record feeds the PR section page.
+        self.assertContains(self.client.get(reverse('navbar_detail', args=[self.navbar.pk])),
+                            'Reports and newsletters from Public Relations.')
+
+    def test_updated_description_is_shown_and_empty_hides_paragraph(self):
+        self.navbar.description = 'Updated introduction.'
+        self.navbar.save()
+        self.assertContains(self.client.get(reverse('pr_reports')), 'Updated introduction.')
+        self.navbar.description = '  '
+        self.navbar.save()
+        response = self.client.get(reverse('pr_reports'))
+        self.assertNotContains(response, 'pr-intro-description')
+        self.assertNotContains(response, 'has-description')
+        self.assertContains(response, '<h1>Public Relations</h1>')
+
+
+class PublicRelationsDashboardPageSettingsTests(TestCase):
+    """Dashboard > Public Relations edits the existing "PR" Navbar's description and background image."""
+
+    def setUp(self):
+        self.media_dir = tempfile.TemporaryDirectory()
+        self.media_override = override_settings(MEDIA_ROOT=self.media_dir.name)
+        self.media_override.enable()
+        self.user = get_user_model().objects.create_user(username='pr-editor', password='test-password')
+        self.client.force_login(self.user)
+        self.pr = Navbar.objects.create(name='PR', order=5, description='Original introduction.')
+        self.url = reverse('public_relations_management')
+
+    def tearDown(self):
+        self.media_override.disable()
+        self.media_dir.cleanup()
+
+    def test_dashboard_shows_multipart_form_with_current_values(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, 'enctype="multipart/form-data"')
+        self.assertContains(response, 'Original introduction.')
+        self.assertContains(response, 'name="background_image"')
+        self.assertContains(response, 'No background image uploaded.')
+
+    def test_save_description_and_image_updates_both_pr_pages(self):
+        response = self.client.post(self.url, {'description': 'New introduction.', 'background_image': _png('bg.png')})
+        self.assertRedirects(response, self.url)
+        self.pr.refresh_from_db()
+        self.assertEqual(Navbar.objects.filter(name='PR').count(), 1)
+        self.assertEqual(self.pr.description, 'New introduction.')
+        self.assertTrue((Path(self.media_dir.name) / self.pr.background_image.name).is_file())
+        background = f"--section-background-image: url('{self.pr.background_image.url}')"
+        for page in (reverse('pr_reports'), reverse('navbar_detail', args=[self.pr.pk])):
+            response = self.client.get(page)
+            self.assertContains(response, 'New introduction.')
+            self.assertContains(response, background)
+        self.assertContains(self.client.get(self.url), f'src="{self.pr.background_image.url}"')
+
+    def test_keep_and_remove_background_image(self):
+        self.client.post(self.url, {'description': 'Intro.', 'background_image': _png('bg.png')})
+        self.pr.refresh_from_db()
+        stored = self.pr.background_image.name
+        self.client.post(self.url, {'description': 'Intro two.'})
+        self.pr.refresh_from_db()
+        self.assertEqual(self.pr.background_image.name, stored)
+        self.client.post(self.url, {'description': 'Intro two.', 'background_image-clear': 'on'})
+        self.pr.refresh_from_db()
+        self.assertFalse(self.pr.background_image)
+        self.assertNotContains(self.client.get(reverse('pr_reports')), '--section-background-image')
+
+    def test_invalid_image_is_rejected_without_saving(self):
+        response = self.client.post(self.url, {
+            'description': 'Should not save.',
+            'background_image': SimpleUploadedFile('x.txt', b'not an image', content_type='text/plain'),
+        })
+        self.assertEqual(response.status_code, 200)
+        self.pr.refresh_from_db()
+        self.assertEqual(self.pr.description, 'Original introduction.')
+
+    def test_without_pr_navbar_nothing_is_created(self):
+        self.pr.delete()
+        response = self.client.get(self.url)
+        self.assertContains(response, 'No “PR” navbar found')
+        self.client.post(self.url, {'description': 'x'})
+        self.assertFalse(Navbar.objects.filter(name='PR').exists())
+
+
+class PRAnnualReportPdfTests(TestCase):
+    """English and Arabic PDFs on the existing Annual Report record."""
+
+    def setUp(self):
+        self.media_dir = tempfile.TemporaryDirectory()
+        self.media_override = override_settings(MEDIA_ROOT=self.media_dir.name)
+        self.media_override.enable()
+        self.client.force_login(get_user_model().objects.create_user(username='ar-editor', password='x'))
+        Navbar.objects.get_or_create(name='PR')
+        # The single Annual Report row may already exist (seeded); never create a second one.
+        self.feature = PRAnnualReportFeature.objects.first() or PRAnnualReportFeature(year=2024)
+        self.feature.year, self.feature.english_title, self.feature.arabic_title = 2024, 'Annual Report', 'التقرير السنوي'
+        self.feature.save()
+        self.url = reverse('pr_annual_report_edit')
+
+    def tearDown(self):
+        self.media_override.disable()
+        self.media_dir.cleanup()
+
+    def _pdf(self, name, text=b'report'):
+        return SimpleUploadedFile(name, b'%PDF-1.4\n' + text + b'\n%%EOF', content_type='application/pdf')
+
+    def _post(self, **files):
+        data = {'year': 2024, 'english_title': 'Annual Report', 'arabic_title': 'التقرير السنوي'}
+        data.update(files)
+        return self.client.post(self.url, data)
+
+    def test_form_has_both_pdf_fields(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, 'name="english_pdf"')
+        self.assertContains(response, 'name="arabic_pdf"')
+        self.assertContains(response, 'No English PDF uploaded yet.')
+
+    def test_upload_independently_retain_and_replace(self):
+        self._post(english_pdf=self._pdf('en.pdf'))
+        self._post(arabic_pdf=self._pdf('ar.pdf'))
+        self.feature.refresh_from_db()
+        english, arabic = self.feature.english_pdf.name, self.feature.arabic_pdf.name
+        self.assertTrue(english.endswith('en.pdf') and arabic.endswith('ar.pdf'))
+        self._post()
+        self.feature.refresh_from_db()
+        self.assertEqual((self.feature.english_pdf.name, self.feature.arabic_pdf.name), (english, arabic))
+        self._post(english_pdf=self._pdf('en-v2.pdf'))
+        self.feature.refresh_from_db()
+        self.assertTrue(self.feature.english_pdf.name.endswith('en-v2.pdf'))
+        self.assertEqual(self.feature.arabic_pdf.name, arabic)
+        self.assertEqual(PRAnnualReportFeature.objects.count(), 1)
+
+    def test_rejects_non_pdf_and_oversized(self):
+        for bad in (SimpleUploadedFile('a.txt', b'text', content_type='text/plain'),
+                    SimpleUploadedFile('fake.pdf', b'not a pdf', content_type='application/pdf'),
+                    SimpleUploadedFile('big.pdf', b'%PDF-1.4\n' + b'0' * (8 * 1024 * 1024), content_type='application/pdf')):
+            self.assertEqual(self._post(english_pdf=bad).status_code, 200)
+        self.feature.refresh_from_db()
+        self.assertFalse(self.feature.english_pdf)
+
+    def test_reports_page_links_follow_language(self):
+        self._post(english_pdf=self._pdf('en.pdf', b'english'))
+        html = self.client.get(reverse('pr_reports')).content.decode()
+        self.assertIn('data-pdf-open="/public-relations/annual-report/en/pdf/open/', html)
+        self.assertIn('data-pdf-open=""', html)  # Arabic has no PDF
+        self.assertIn('id="pr-feature-pdf-open" href="/public-relations/annual-report/en/pdf/open/', html)
+        response = self.client.get(reverse('pr_annual_report_pdf', args=['en', 'download']))
+        self.assertIn('attachment', response['Content-Disposition'])
+        self.assertEqual(self.client.get(reverse('pr_annual_report_pdf', args=['ar', 'open'])).status_code, 404)
+
+    def test_no_pdf_hides_links(self):
+        html = self.client.get(reverse('pr_reports')).content.decode()
+        self.assertIn('id="pr-feature-pdf" hidden', html)
+        self.assertNotIn('/annual-report/en/pdf/', html)

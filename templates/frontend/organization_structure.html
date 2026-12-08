@@ -1,7 +1,7 @@
 {% extends 'frontend/base.html' %}
 {% block title %}{{ page.heading }} · Organization Structure{% endblock %}
 {% block content %}
-<section class="organization-structure-page">
+<section class="organization-structure-page{% if page.background_image %} has-background-image{% endif %}"{% if page.background_image %} style="--section-background-image: url('{{ page.background_image.url }}')"{% endif %}>
     <div class="organization-structure-inner">
         <div class="organization-structure-eyebrow">
             <span>Arab Invest Intranet</span>

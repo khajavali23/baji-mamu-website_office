@@ -117,6 +117,14 @@ def _pr_feature_context():
                 f"{reverse('pr_annual_report_image', args=[code])}?v={version}"
                 if feature.image_for(code) else ''
             ),
+            'pdf_open_url': (
+                f"{reverse('pr_annual_report_pdf', args=[code, 'open'])}?v={version}"
+                if feature.pdf_for(code) else ''
+            ),
+            'pdf_download_url': (
+                f"{reverse('pr_annual_report_pdf', args=[code, 'download'])}?v={version}"
+                if feature.pdf_for(code) else ''
+            ),
         })
     return {'record': feature, 'languages': languages, 'initial': languages[0]}
 
@@ -128,6 +136,17 @@ def pr_annual_report_image(request, language):
     if image is None:
         raise Http404
     return _serve_pr_file(image, as_attachment=False)
+
+
+def pr_annual_report_pdf(request, language, mode):
+    """Open (inline) or download the English or Arabic PDF of the Annual Report block."""
+    if mode not in ('open', 'download'):
+        raise Http404
+    feature = PRAnnualReportFeature.objects.first()
+    pdf = feature.pdf_for(language) if feature else None
+    if pdf is None:
+        raise Http404
+    return _serve_pr_file(pdf, as_attachment=(mode == 'download'))
 
 
 def pr_reports(request):
@@ -657,12 +676,17 @@ def organization_structure_management(request):
     departments = Department.objects.filter(
         structure=structure
     )
+    organization_page = NavigationPage.objects.filter(
+        navigation_item__name='Organization Structure',
+        navigation_item__navbar__name='Arab Invest',
+    ).first()
 
     return render(
         request,
         'dashboard/organization_structure.html',
         {
             'structure': structure,
+            'organization_page': organization_page,
             'department_count': departments.count(),
             'subdepartment_count': Subdepartment.objects.filter(
                 department__structure=structure
@@ -693,10 +717,27 @@ def organization_structure_edit(request):
 
 @login_required
 def public_relations_management(request):
+    # Introductory paragraph and background image for both PR pages are stored on
+    # the existing "PR" Navbar record. It is never created here.
+    pr_navbar = Navbar.objects.filter(name='PR').order_by('pk').first()
+    page_form = None
+    if pr_navbar is not None:
+        if request.method == 'POST':
+            page_form = PRNavbarPageForm(request.POST, request.FILES, instance=pr_navbar)
+            if page_form.is_valid():
+                saved = page_form.save()
+                log(request, 'updated', saved)
+                messages.success(request, 'Public Relations introduction and background saved successfully.')
+                return redirect('public_relations_management')
+        else:
+            page_form = PRNavbarPageForm(instance=pr_navbar)
+
     return render(
         request,
         'dashboard/public_relations.html',
         {
+            'pr_navbar': pr_navbar,
+            'page_form': page_form,
             'category_count': PRDocumentCategory.objects.count(),
             'document_count': PRDocument.objects.count(),
             'published_document_count': PRDocument.objects.filter(

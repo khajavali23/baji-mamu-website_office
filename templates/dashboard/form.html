@@ -58,6 +58,23 @@
                 </div>
             {% endif %}
 
+            {% if field.name == 'background_image' %}
+                <div class="section-image-preview" aria-live="polite">
+                    {% if object and object.background_image %}
+                        <img
+                            id="background-image-preview"
+                            src="{{ object.background_image.url }}"
+                            data-original-src="{{ object.background_image.url }}"
+                            alt="Current background image for {{ object }}"
+                        >
+                        <span id="background-image-preview-label">Current background image</span>
+                    {% else %}
+                        <img id="background-image-preview" data-original-src="" alt="" hidden>
+                        <span id="background-image-preview-label">No background image uploaded.</span>
+                    {% endif %}
+                </div>
+            {% endif %}
+
             {% if field.name == 'image' and title == 'Edit Page' or field.name == 'image' and title == 'Create Page' %}
                 <div class="section-image-preview" aria-live="polite">
                     {% if object and object.image %}
@@ -100,6 +117,18 @@
                             <span>Current {% if field.name == 'english_image' %}English{% else %}Arabic{% endif %} image · {{ field.value.name }}</span>
                         {% else %}
                             <span>No {% if field.name == 'english_image' %}English{% else %}Arabic{% endif %} image uploaded yet.</span>
+                        {% endif %}
+                    </div>
+                {% endif %}
+            {% endif %}
+
+            {% if field.name == 'english_pdf' or field.name == 'arabic_pdf' %}
+                {% if title == 'Annual Report section' %}
+                    <div class="section-image-preview">
+                        {% if field.value %}
+                            <span><i class="fa-regular fa-file-pdf" aria-hidden="true"></i> Current {% if field.name == 'english_pdf' %}English{% else %}Arabic{% endif %} PDF · {{ field.value.name }} · <a href="{% if field.name == 'english_pdf' %}{% url 'pr_annual_report_pdf' 'en' 'open' %}{% else %}{% url 'pr_annual_report_pdf' 'ar' 'open' %}{% endif %}?v={{ object.updated_at|date:'U' }}" target="_blank" rel="noopener">View</a> · <a href="{% if field.name == 'english_pdf' %}{% url 'pr_annual_report_pdf' 'en' 'download' %}{% else %}{% url 'pr_annual_report_pdf' 'ar' 'download' %}{% endif %}?v={{ object.updated_at|date:'U' }}">Download</a></span>
+                        {% else %}
+                            <span>No {% if field.name == 'english_pdf' %}English{% else %}Arabic{% endif %} PDF uploaded yet.</span>
                         {% endif %}
                     </div>
                 {% endif %}

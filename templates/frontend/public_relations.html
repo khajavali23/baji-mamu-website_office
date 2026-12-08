@@ -8,12 +8,19 @@
     PRDocument. The "Annual Report <year>" block in the left column comes from
     the single PRAnnualReportFeature record and is not affected by the filters.
 {% endcomment %}
-<section class="pr-page" data-pr-archive>
+{% comment %}The page background reuses the background image of the "PR" navbar (Dashboard > Navbars).{% endcomment %}
+<section class="pr-page{% for pr_navbar in navbars %}{% if pr_navbar.name == 'PR' and pr_navbar.background_image %} has-background-image{% endif %}{% endfor %}"{% for pr_navbar in navbars %}{% if pr_navbar.name == 'PR' and pr_navbar.background_image %} style="--section-background-image: url('{{ pr_navbar.background_image.url }}')"{% endif %}{% endfor %} data-pr-archive>
     <div class="pr-layout">
 
-        <aside class="pr-intro">
+        {# Heading and intro paragraph come from the "PR" Navbar record (passed by the view as `navbar`). #}
+        {% with pr_navbar=navbar %}
+        <aside class="pr-intro{% if pr_navbar.description.strip %} has-description{% endif %}">
             <div class="pr-eyebrow"><span>Arab Invest Intranet</span></div>
-            <h1>Public Relations</h1>
+            <h1>{% if pr_navbar.name == 'PR' %}Public Relations{% else %}{{ pr_navbar.name }}{% endif %}</h1>
+            {% if pr_navbar.description.strip %}
+                <p class="pr-intro-description">{{ pr_navbar.description.strip|linebreaksbr }}</p>
+            {% endif %}
+        {% endwith %}
 
             {# "Annual Report <year>" block: one PRAnnualReportFeature record, English + Arabic. #}
             {% if feature %}
@@ -31,6 +38,8 @@
                                     data-pr-feature-language="{{ language.code }}"
                                     data-heading="{{ language.heading }}"
                                     data-image="{{ language.image_url }}"
+                                    data-pdf-open="{{ language.pdf_open_url }}"
+                                    data-pdf-download="{{ language.pdf_download_url }}"
                                 >{{ language.label }}</button>
                             {% endfor %}
                         </div>
@@ -38,6 +47,11 @@
                     <div class="pr-feature-preview" id="pr-feature-preview" role="tabpanel">
                         <img id="pr-feature-image" src="{{ feature.initial.image_url }}" alt="{{ feature.initial.heading }}"{% if not feature.initial.image_url %} hidden{% endif %}>
                         <p class="pr-feature-missing" id="pr-feature-missing"{% if feature.initial.image_url %} hidden{% endif %}>Image not uploaded yet.</p>
+                    </div>
+                    {# PDF of the selected language; hidden when that language has no PDF. #}
+                    <div class="pr-feature-pdf" id="pr-feature-pdf"{% if not feature.initial.pdf_open_url %} hidden{% endif %}>
+                        <a class="pr-feature-pdf-link" id="pr-feature-pdf-open" href="{{ feature.initial.pdf_open_url|default:'#' }}" target="_blank" rel="noopener"><i class="fa-regular fa-file-pdf" aria-hidden="true"></i> View PDF</a>
+                        <a class="pr-feature-pdf-link" id="pr-feature-pdf-download" href="{{ feature.initial.pdf_download_url|default:'#' }}" download><i class="fa-solid fa-download" aria-hidden="true"></i> Download PDF</a>
                     </div>
                 </div>
             {% endif %}
@@ -116,5 +130,5 @@
         </section>
     </div>
 </section>
-<script src="{% static 'js/public_relations.js' %}?v=4"></script>
+<script src="{% static 'js/public_relations.js' %}?v=5"></script>
 {% endblock %}

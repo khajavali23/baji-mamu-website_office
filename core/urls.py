@@ -47,6 +47,12 @@ urlpatterns = [
     ),
 
     path(
+        'public-relations/annual-report/<str:language>/pdf/<str:mode>/',
+        views.pr_annual_report_pdf,
+        name='pr_annual_report_pdf',
+    ),
+
+    path(
         'public-relations/documents/<int:pk>/cover/',
         views.pr_document_cover,
         name='pr_document_cover',
