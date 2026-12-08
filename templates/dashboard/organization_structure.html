@@ -1,0 +1,45 @@
+{% extends 'dashboard/base.html' %}
+{% block content %}
+<div class="head">
+    <div>
+        <small>CMS / ORGANIZATION</small>
+        <h1>Organization Structure</h1>
+        <p>Manage the CEO heading, departments and their subdepartments.</p>
+    </div>
+</div>
+
+<div class="dash-grid">
+    <section class="panel">
+        <small>CEO HEADING</small>
+        <h2>{{ structure.heading }}</h2>
+        <p>
+            <span class="badge {% if structure.is_active %}ok{% endif %}">
+                {{ structure.is_active|yesno:"ACTIVE,INACTIVE" }}
+            </span>
+        </p>
+        <div class="quick">
+            <a href="{% url 'organization_structure_edit' %}">Edit CEO heading <b>→</b></a>
+        </div>
+    </section>
+
+    <section class="panel">
+        <small>DEPARTMENTS</small>
+        <h2>{{ department_count }} departments</h2>
+        <div class="quick">
+            <a href="{% url 'organization_departments_list' %}">Manage departments <b>→</b></a>
+            <a href="{% url 'organization_departments_add' %}">Add department <b>→</b></a>
+        </div>
+    </section>
+</div>
+
+<div class="dash-grid">
+    <section class="panel">
+        <small>SUBDEPARTMENTS</small>
+        <h2>{{ subdepartment_count }} subdepartments</h2>
+        <div class="quick">
+            <a href="{% url 'organization_subdepartments_list' %}">Manage subdepartments <b>→</b></a>
+            <a href="{% url 'organization_subdepartments_add' %}">Add subdepartment <b>→</b></a>
+        </div>
+    </section>
+</div>
+{% endblock %}

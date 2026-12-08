@@ -14,9 +14,10 @@ SECRET_KEY = os.getenv('SECRET_KEY', 'dev-only-change-me')
 DEBUG = os.getenv('DEBUG', 'True').lower() in {'1', 'true', 'yes'}
 
 ALLOWED_HOSTS = [
-    "127.0.0.1",
     "localhost",
-    
+    "127.0.0.1",
+    "0.0.0.0",
+    "gem-assure-coral-coordinator.trycloudflare.com",
 ]
 
 

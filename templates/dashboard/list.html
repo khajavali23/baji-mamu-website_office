@@ -75,6 +75,22 @@
 
                                 {{ x.heading }}
 
+                            {% elif kind == 'directory_employee' %}
+
+                                {{ x.name }}
+
+                            {% elif kind == 'organization_department' or kind == 'organization_subdepartment' %}
+
+                                {{ x.name }}
+
+                            {% elif kind == 'pr_document_category' %}
+
+                                {{ x.name }}
+
+                            {% elif kind == 'pr_document' %}
+
+                                {{ x.title }}
+
                             {% else %}
 
                                 {{ x.name }}
@@ -108,7 +124,29 @@
 
                         {% elif kind == 'banner' %}
 
-                            {{ x.button_count }} buttons
+                            {{ x.get_placement_display }} · {{ x.button_count }} buttons
+
+                        {% elif kind == 'directory_employee' %}
+
+                            Extension {{ x.extension }} · Order {{ x.order }}{% if x.department %} · {{ x.department }}{% endif %}
+
+                        {% elif kind == 'organization_department' %}
+
+                            {{ x.structure.heading }} · Order {{ x.order }}
+
+                        {% elif kind == 'organization_subdepartment' %}
+
+                            {{ x.department.name }} · Order {{ x.order }}
+
+                        {% elif kind == 'pr_document_category' %}
+
+                            Display order {{ x.order }}
+
+                        {% elif kind == 'pr_document' %}
+
+                            {{ x.category.name }} · {{ x.publication_year }} ·
+                            {% if x.document_file %}PDF{% elif x.external_url %}External URL{% else %}No source{% endif %} ·
+                            Order {{ x.order }}
 
                         {% else %}
 
@@ -149,9 +187,15 @@
                         {% elif kind == 'news' %}
 
                             <span class="badge">
-                                {{ x.date|date:"d M Y" }}
+                                {{ x.is_active|yesno:"PUBLISHED,UNPUBLISHED" }}
                             </span>
+                            <small>{{ x.date|date:"d M Y" }} · {{ x.get_placement_display }}</small>
 
+                        {% elif kind == 'pr_document' %}
+
+                            <span class="badge {% if x.is_published %}ok{% endif %}">
+                                {{ x.is_published|yesno:"PUBLISHED,UNPUBLISHED" }}
+                            </span>
 
                         {% else %}
 
@@ -179,12 +223,14 @@
 
                         <!-- VIEW -->
 
-                        <a
-                            href="{% if kind == 'page' %}{% url 'page_detail' x.pk %}{% elif kind == 'banner' %}{% url 'banner_preview' x.pk %}{% elif kind == 'resource' %}{% if x.document %}{{ x.document.url }}{% elif x.image %}{{ x.image.url }}{% else %}{{ x.url }}{% endif %}{% else %}#{% endif %}"
-                            target="_blank"
-                        >
-                            View
-                        </a>
+                        {% if kind != 'directory_employee' and kind != 'organization_department' and kind != 'organization_subdepartment' and kind != 'pr_document_category' and kind != 'pr_document' %}
+                            <a
+                                href="{% if kind == 'page' %}{% url 'page_detail' x.pk %}{% elif kind == 'banner' %}{% url 'banner_preview' x.pk %}{% elif kind == 'resource' %}{% if x.document %}{{ x.document.url }}{% elif x.image %}{{ x.image.url }}{% else %}{{ x.url }}{% endif %}{% else %}#{% endif %}"
+                                target="_blank"
+                            >
+                                View
+                            </a>
+                        {% endif %}
 
 
                         <!-- EDIT -->

@@ -1,3 +1,4 @@
+from datetime import date
 import io
 import tempfile
 from pathlib import Path
@@ -8,8 +9,31 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
-from .forms import NavbarForm
-from .models import Navbar
+from .forms import (
+    DirectoryEmployeeForm,
+    DepartmentForm,
+    NavigationDocumentForm,
+    NavigationPageForm,
+    NavbarForm,
+    PRDocumentCategoryForm,
+    PRDocumentForm,
+    SubdepartmentForm,
+)
+from .models import (
+    Banner,
+    Department,
+    DirectoryEmployee,
+    Navbar,
+    NavigationDocument,
+    NavigationItem,
+    NavigationLink,
+    NavigationPage,
+    News,
+    OrganizationStructure,
+    PRDocument,
+    PRDocumentCategory,
+    Subdepartment,
+)
 
 
 class NavbarSectionImageTests(TestCase):
@@ -108,3 +132,866 @@ class NavbarSectionImageTests(TestCase):
 
         self.assertFalse(form.is_valid())
         self.assertIn('image', form.errors)
+
+
+class CorporateDirectoryTests(TestCase):
+    def setUp(self):
+        self.media_dir = tempfile.TemporaryDirectory()
+        self.media_override = override_settings(MEDIA_ROOT=self.media_dir.name)
+        self.media_override.enable()
+        self.client.defaults['HTTP_HOST'] = '127.0.0.1'
+
+        self.user = get_user_model().objects.create_user(
+            username='directory-editor',
+            password='test-password',
+        )
+        self.navbar = Navbar.objects.create(name='Arab Invest')
+        self.item = NavigationItem.objects.create(
+            navbar=self.navbar,
+            name='Corporate Directory',
+            item_type='page',
+        )
+        self.page = NavigationPage.objects.create(
+            navigation_item=self.item,
+            heading='Arab Invest',
+            content='Corporate Directory\nUse & Extensions',
+        )
+        self.document = NavigationDocument.objects.create(
+            navigation_item=self.item,
+            name='Telephone numbers',
+            document=SimpleUploadedFile(
+                'telephone-numbers.pdf',
+                b'%PDF-1.4 test document',
+                content_type='application/pdf',
+            ),
+        )
+
+    def tearDown(self):
+        self.media_override.disable()
+        self.media_dir.cleanup()
+
+    def make_image(self, color='green'):
+        image_bytes = io.BytesIO()
+        Image.new('RGB', (12, 8), color=color).save(
+            image_bytes,
+            format='PNG',
+        )
+        return SimpleUploadedFile(
+            'directory.png',
+            image_bytes.getvalue(),
+            content_type='image/png',
+        )
+
+    def test_directory_shows_active_records_image_and_existing_pdf(self):
+        self.page.image = self.make_image()
+        self.page.save()
+        active_employee = DirectoryEmployee.objects.create(
+            name='Directory Test Employee',
+            extension='4210',
+        )
+        inactive_employee = DirectoryEmployee.objects.create(
+            name='Inactive Test Employee',
+            extension='4211',
+            is_active=False,
+        )
+
+        response = self.client.get(
+            reverse('page_detail', args=[self.page.pk])
+        )
+
+        self.assertTemplateUsed(response, 'frontend/corporate_directory.html')
+        self.assertContains(response, f'src="{self.page.image.url}"')
+        self.assertContains(response, active_employee.name)
+        self.assertContains(response, active_employee.extension)
+        self.assertNotContains(response, inactive_employee.name)
+        self.assertContains(response, self.document.document.url)
+        self.assertContains(response, 'id="directorySearch"')
+
+        response = self.client.get(
+            reverse('navbar_detail', args=[self.navbar.pk])
+        )
+        self.assertContains(
+            response,
+            reverse('page_detail', args=[self.page.pk]),
+        )
+
+        self.client.force_login(self.user)
+        response = self.client.get(
+            reverse('page_edit', args=[self.page.pk])
+        )
+        self.assertContains(response, 'Current page image')
+
+        form = NavigationPageForm(instance=self.page)
+        self.assertTrue(
+            form.fields['navigation_item'].queryset.filter(
+                pk=self.item.pk
+            ).exists()
+        )
+        document_form = NavigationDocumentForm(instance=self.document)
+        self.assertTrue(
+            document_form.fields['navigation_item'].queryset.filter(
+                pk=self.item.pk
+            ).exists()
+        )
+
+    def test_dashboard_can_upload_replace_and_clear_directory_page_image(self):
+        self.client.force_login(self.user)
+        edit_url = reverse('page_edit', args=[self.page.pk])
+        page_data = {
+            'navigation_item': str(self.item.pk),
+            'heading': self.page.heading,
+            'content': self.page.content,
+        }
+
+        response = self.client.post(
+            edit_url,
+            {**page_data, 'image': self.make_image()},
+        )
+        self.assertRedirects(response, reverse('page_list'))
+        self.page.refresh_from_db()
+        first_image = self.page.image.name
+        self.assertTrue((Path(self.media_dir.name) / first_image).is_file())
+        self.assertContains(
+            self.client.get(reverse('page_detail', args=[self.page.pk])),
+            f'src="{self.page.image.url}"',
+        )
+
+        response = self.client.post(
+            edit_url,
+            {**page_data, 'image': self.make_image(color='blue')},
+        )
+        self.assertRedirects(response, reverse('page_list'))
+        self.page.refresh_from_db()
+        self.assertNotEqual(self.page.image.name, first_image)
+
+        response = self.client.post(
+            edit_url,
+            {**page_data, 'image-clear': 'on'},
+        )
+        self.assertRedirects(response, reverse('page_list'))
+        self.page.refresh_from_db()
+        self.assertFalse(self.page.image)
+
+    def test_directory_communication_is_scoped_and_unpublished_content_hidden(self):
+        directory_banner = Banner.objects.create(
+            title='Directory banner',
+            placement='corporate_directory',
+        )
+        hidden_banner = Banner.objects.create(
+            title='Hidden directory banner',
+            placement='corporate_directory',
+            is_active=False,
+        )
+        homepage_banner = Banner.objects.create(
+            title='Homepage banner',
+            placement='homepage',
+        )
+        directory_news = News.objects.create(
+            heading='Directory news',
+            paragraph='Directory update',
+            date=date(2026, 12, 7),
+            placement='corporate_directory',
+        )
+        hidden_news = News.objects.create(
+            heading='Hidden directory news',
+            paragraph='Unpublished update',
+            date=date(2026, 12, 7),
+            placement='corporate_directory',
+            is_active=False,
+        )
+        homepage_news = News.objects.create(
+            heading='Homepage news',
+            paragraph='Homepage update',
+            date=date(2026, 12, 7),
+            placement='homepage',
+        )
+
+        response = self.client.get(
+            reverse('page_detail', args=[self.page.pk])
+        )
+        self.assertContains(response, directory_banner.title)
+        self.assertContains(response, directory_news.heading)
+        self.assertNotContains(response, hidden_banner.title)
+        self.assertNotContains(response, hidden_news.heading)
+        self.assertNotContains(response, homepage_banner.title)
+        self.assertNotContains(response, homepage_news.heading)
+
+        response = self.client.get(reverse('home'))
+        self.assertContains(response, homepage_banner.title)
+        self.assertContains(response, homepage_news.heading)
+        self.assertNotContains(response, directory_banner.title)
+        self.assertNotContains(response, directory_news.heading)
+
+    def test_dashboard_employee_crud_requires_login_and_validates_extensions(self):
+        management_url = reverse('corporate_directory_management')
+        response = self.client.get(management_url)
+        self.assertRedirects(
+            response,
+            f"{reverse('login')}?next={management_url}",
+        )
+
+        self.client.force_login(self.user)
+        management_response = self.client.get(management_url)
+        self.assertEqual(management_response.status_code, 200)
+        self.assertContains(
+            management_response,
+            reverse('page_edit', args=[self.page.pk]),
+        )
+        self.assertContains(
+            management_response,
+            reverse('directory_employees_list'),
+        )
+        self.assertContains(
+            management_response,
+            'placement=corporate_directory',
+        )
+
+        banner_response = self.client.get(
+            f"{reverse('banner_add')}?placement=corporate_directory"
+        )
+        self.assertEqual(
+            banner_response.context['form'].initial['placement'],
+            'corporate_directory',
+        )
+        news_response = self.client.get(
+            f"{reverse('news_add')}?placement=corporate_directory"
+        )
+        self.assertEqual(
+            news_response.context['form'].initial['placement'],
+            'corporate_directory',
+        )
+
+        add_url = reverse('directory_employees_add')
+        response = self.client.post(
+            add_url,
+            {
+                'name': 'Directory Test Employee',
+                'extension': '4210',
+                'department': 'Operations',
+                'order': '1',
+                'is_active': 'on',
+            },
+        )
+        self.assertRedirects(response, reverse('directory_employees_list'))
+        employee = DirectoryEmployee.objects.get(extension='4210')
+
+        edit_url = reverse('directory_employees_edit', args=[employee.pk])
+        response = self.client.post(
+            edit_url,
+            {
+                'name': 'Updated Directory Employee',
+                'extension': '4212',
+                'department': 'Operations',
+                'order': '2',
+                'is_active': 'on',
+            },
+        )
+        self.assertRedirects(response, reverse('directory_employees_list'))
+        employee.refresh_from_db()
+        self.assertEqual(employee.name, 'Updated Directory Employee')
+        self.assertEqual(employee.extension, '4212')
+
+        invalid_form = DirectoryEmployeeForm(
+            data={
+                'name': 'Invalid Extension',
+                'extension': 'A12',
+                'department': '',
+                'order': 0,
+                'is_active': 'on',
+            }
+        )
+        self.assertFalse(invalid_form.is_valid())
+        self.assertIn('extension', invalid_form.errors)
+
+        delete_url = reverse('directory_employees_delete', args=[employee.pk])
+        response = self.client.post(delete_url)
+        self.assertRedirects(response, reverse('directory_employees_list'))
+        self.assertFalse(
+            DirectoryEmployee.objects.filter(pk=employee.pk).exists()
+        )
+
+
+class OrganizationStructureTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username='organization-editor',
+            password='test-password',
+        )
+        self.structure = OrganizationStructure.objects.get(pk=1)
+        self.navbar = Navbar.objects.create(name='Arab Invest')
+        self.item = NavigationItem.objects.create(
+            navbar=self.navbar,
+            name='Organization Structure',
+            item_type='page',
+        )
+        self.page = NavigationPage.objects.create(
+            navigation_item=self.item,
+            heading='Arab Invest',
+            content='Organization Structure',
+        )
+
+    def test_initial_hierarchy_matches_supplied_organization(self):
+        expected = {
+            'Support Services': [
+                'Human Resources',
+                'Information Technology',
+                'Administration',
+                'Procurement',
+            ],
+            'Investment': [
+                'Public Markets',
+                'Private Markets',
+                'Investment Support',
+            ],
+            'Finance': [
+                'Financial Planning & Reporting',
+                'Financial Control',
+                'Investment Operations',
+            ],
+            'Internal Audit': [],
+            'Governance, Risk & Compliance': [
+                'Governance & Compliance',
+                'Risk Management',
+            ],
+            'Strategy & Planning': [
+                'Strategy',
+                'PR & Communications',
+            ],
+            'Legal': [],
+            'CEO Office': [
+                'Board Management',
+                'Office Management',
+            ],
+        }
+
+        departments = list(
+            Department.objects.filter(
+                structure=self.structure
+            ).order_by('order', 'name')
+        )
+        self.assertEqual(
+            [department.name for department in departments],
+            list(expected),
+        )
+        for department in departments:
+            self.assertEqual(
+                list(
+                    department.subdepartments.values_list(
+                        'name',
+                        flat=True,
+                    )
+                ),
+                expected[department.name],
+            )
+
+    def test_frontend_uses_active_database_hierarchy_and_navigation_link(self):
+        self.structure.heading = 'Chief Executive'
+        self.structure.save()
+
+        finance = Department.objects.get(
+            structure=self.structure,
+            name='Finance',
+        )
+        finance.name = 'Finance and Reporting'
+        finance.order = 1
+        finance.save()
+
+        Subdepartment.objects.create(
+            department=finance,
+            name='Newly Managed Finance Team',
+            order=1,
+        )
+        inactive_department = Department.objects.get(
+            structure=self.structure,
+            name='Internal Audit',
+        )
+        inactive_department.is_active = False
+        inactive_department.save()
+
+        response = self.client.get(
+            reverse('page_detail', args=[self.page.pk])
+        )
+        self.assertContains(response, 'Chief Executive')
+        self.assertContains(response, 'Finance and Reporting')
+        self.assertContains(response, 'Newly Managed Finance Team')
+        self.assertNotContains(response, 'Internal Audit')
+
+        section_response = self.client.get(
+            reverse('navbar_detail', args=[self.navbar.pk])
+        )
+        self.assertContains(
+            section_response,
+            reverse('page_detail', args=[self.page.pk]),
+        )
+        self.assertContains(section_response, 'Organization Structure')
+
+    def test_dashboard_management_crud_and_department_assignment(self):
+        management_url = reverse('organization_structure_management')
+        response = self.client.get(management_url)
+        self.assertRedirects(
+            response,
+            f"{reverse('login')}?next={management_url}",
+        )
+
+        self.client.force_login(self.user)
+        response = self.client.get(management_url)
+        self.assertEqual(response.status_code, 200)
+
+        response = self.client.post(
+            reverse('organization_structure_edit'),
+            {
+                'heading': 'Chief Executive',
+                'is_active': 'on',
+                'order': '0',
+            },
+        )
+        self.assertRedirects(response, management_url)
+        self.structure.refresh_from_db()
+        self.assertEqual(self.structure.heading, 'Chief Executive')
+
+        department_response = self.client.post(
+            reverse('organization_departments_add'),
+            {
+                'name': 'Structure Test Department',
+                'structure': str(self.structure.pk),
+                'order': '9',
+                'is_active': 'on',
+            },
+        )
+        self.assertRedirects(
+            department_response,
+            reverse('organization_departments_list'),
+        )
+        department = Department.objects.get(
+            structure=self.structure,
+            name='Structure Test Department',
+        )
+
+        subdepartment_response = self.client.post(
+            reverse('organization_subdepartments_add'),
+            {
+                'department': str(department.pk),
+                'name': 'Structure Test Subdepartment',
+                'order': '1',
+                'is_active': 'on',
+            },
+        )
+        self.assertRedirects(
+            subdepartment_response,
+            reverse('organization_subdepartments_list'),
+        )
+        subdepartment = Subdepartment.objects.get(
+            department=department,
+            name='Structure Test Subdepartment',
+        )
+
+        department_edit_response = self.client.post(
+            reverse('organization_departments_edit', args=[department.pk]),
+            {
+                'name': 'Updated Structure Department',
+                'structure': str(self.structure.pk),
+                'order': '10',
+                'is_active': 'on',
+            },
+        )
+        self.assertRedirects(
+            department_edit_response,
+            reverse('organization_departments_list'),
+        )
+        department.refresh_from_db()
+        self.assertEqual(department.name, 'Updated Structure Department')
+
+        subdepartment_edit_response = self.client.post(
+            reverse('organization_subdepartments_edit', args=[subdepartment.pk]),
+            {
+                'department': str(department.pk),
+                'name': 'Updated Structure Subdepartment',
+                'order': '2',
+                'is_active': 'on',
+            },
+        )
+        self.assertRedirects(
+            subdepartment_edit_response,
+            reverse('organization_subdepartments_list'),
+        )
+        subdepartment.refresh_from_db()
+        self.assertEqual(
+            subdepartment.name,
+            'Updated Structure Subdepartment',
+        )
+
+        other_structure = OrganizationStructure.objects.create(
+            heading='Other Structure',
+            order=1,
+        )
+        unrelated_department = Department.objects.create(
+            structure=other_structure,
+            name='Unrelated Department',
+        )
+        invalid_subdepartment_form = SubdepartmentForm(
+            data={
+                'department': str(unrelated_department.pk),
+                'name': 'Invalidly Assigned Subdepartment',
+                'order': '1',
+                'is_active': 'on',
+            }
+        )
+        self.assertFalse(invalid_subdepartment_form.is_valid())
+        self.assertIn('department', invalid_subdepartment_form.errors)
+
+        delete_response = self.client.post(
+            reverse('organization_departments_delete', args=[department.pk])
+        )
+        self.assertRedirects(
+            delete_response,
+            reverse('organization_departments_list'),
+        )
+        self.assertFalse(
+            Subdepartment.objects.filter(pk=subdepartment.pk).exists()
+        )
+
+
+class PublicRelationsArchiveTests(TestCase):
+    def setUp(self):
+        self.media_dir = tempfile.TemporaryDirectory()
+        self.media_override = override_settings(MEDIA_ROOT=self.media_dir.name)
+        self.media_override.enable()
+        self.user = get_user_model().objects.create_user(
+            username='pr-editor',
+            password='test-password',
+        )
+        self.navbar = Navbar.objects.create(name='PR')
+        self.annual_reports = PRDocumentCategory.objects.get(
+            name='Annual Reports'
+        )
+
+    def tearDown(self):
+        self.media_override.disable()
+        self.media_dir.cleanup()
+
+    def make_image(self, name='cover.png', color='green'):
+        image_bytes = io.BytesIO()
+        Image.new('RGB', (40, 60), color=color).save(image_bytes, format='PNG')
+        return SimpleUploadedFile(
+            name,
+            image_bytes.getvalue(),
+            content_type='image/png',
+        )
+
+    def make_pdf(self, name='report.pdf', content=b'%PDF-1.4 report content'):
+        return SimpleUploadedFile(
+            name,
+            content,
+            content_type='application/pdf',
+        )
+
+    def create_document(self, *, title='Annual Report 2025', published=False):
+        return PRDocument.objects.create(
+            category=self.annual_reports,
+            title=title,
+            publication_year=2025,
+            cover_image=self.make_image(),
+            document_file=self.make_pdf(),
+            is_published=published,
+        )
+
+    def test_pr_navigation_uses_archive_and_preserves_existing_resources(self):
+        reports = NavigationItem.objects.create(
+            navbar=self.navbar,
+            name='Reports',
+            item_type='link',
+        )
+        NavigationLink.objects.create(
+            navigation_item=reports,
+            name='Reports',
+            url='https://example.com/reports',
+        )
+        newsletter = NavigationItem.objects.create(
+            navbar=self.navbar,
+            name='Newsletter',
+            item_type='document',
+        )
+        NavigationDocument.objects.create(
+            navigation_item=newsletter,
+            name='Monthly Newsletter',
+            document=self.make_pdf('newsletter.pdf'),
+        )
+
+        response = self.client.get(
+            reverse('navbar_detail', args=[self.navbar.pk])
+        )
+
+        self.assertTemplateUsed(response, 'frontend/public_relations.html')
+        self.assertContains(response, 'Public Relations')
+        self.assertContains(response, 'Annual Reports')
+        self.assertContains(response, 'Quarterly Briefs')
+        self.assertContains(response, 'Financial Statements')
+        self.assertContains(response, 'Other Public Relations resources')
+        self.assertContains(response, 'Newsletter')
+        self.assertContains(
+            response,
+            reverse('navigation_detail', args=[reports.pk]),
+        )
+        self.assertContains(response, 'class="nav-group is-active"')
+        self.assertNotContains(response, 'Annual Report 2025')
+        self.assertNotContains(response, 'pr-document-card')
+        self.assertNotContains(response, 'data-pr-language')
+        self.assertNotContains(response, 'pr-language-button')
+
+    def test_dashboard_manages_documents_with_single_sources(self):
+        management_url = reverse('public_relations_management')
+        response = self.client.get(management_url)
+        self.assertRedirects(
+            response,
+            f"{reverse('login')}?next={management_url}",
+        )
+
+        self.client.force_login(self.user)
+        management_response = self.client.get(management_url)
+        self.assertContains(management_response, 'Public Relations Archive')
+        self.assertContains(management_response, 'Manage categories')
+        response = self.client.post(
+            reverse('pr_document_categories_add'),
+            {
+                'name': 'PR Test Category',
+                'order': '3',
+                'is_active': 'on',
+            },
+        )
+        self.assertRedirects(response, reverse('pr_document_categories_list'))
+        test_category = PRDocumentCategory.objects.get(name='PR Test Category')
+
+        response = self.client.post(
+            reverse('pr_documents_add'),
+            {
+                'category': str(test_category.pk),
+                'title': 'Managed Report 2025',
+                'publication_year': '2025',
+                'cover_image': self.make_image(),
+                'document_file': self.make_pdf(),
+                'order': '1',
+            },
+        )
+        self.assertRedirects(response, reverse('pr_documents_list'))
+        document = PRDocument.objects.get(title='Managed Report 2025')
+        self.assertTrue(
+            (Path(self.media_dir.name) / document.cover_image.name).is_file()
+        )
+        self.assertContains(
+            self.client.get(
+                reverse('pr_documents_edit', args=[document.pk])
+            ),
+            'Current report cover',
+        )
+
+        edit_response = self.client.post(
+            reverse('pr_documents_edit', args=[document.pk]),
+            {
+                'category': str(test_category.pk),
+                'title': document.title,
+                'publication_year': str(document.publication_year),
+                'order': str(document.order),
+                'is_published': 'on',
+            },
+        )
+        self.assertRedirects(edit_response, reverse('pr_documents_list'))
+        document.refresh_from_db()
+        self.assertTrue(document.is_published)
+
+        original_cover = document.cover_image.name
+        original_pdf = document.document_file.name
+        response = self.client.post(
+            reverse('pr_documents_edit', args=[document.pk]),
+            {
+                'category': str(test_category.pk),
+                'title': document.title,
+                'publication_year': str(document.publication_year),
+                'cover_image': self.make_image('replacement-cover.png', 'blue'),
+                'document_file': self.make_pdf(
+                    'replacement-report.pdf',
+                    b'%PDF-1.7 replacement content',
+                ),
+                'order': str(document.order),
+                'is_published': 'on',
+            },
+        )
+        self.assertRedirects(response, reverse('pr_documents_list'))
+        document.refresh_from_db()
+        self.assertNotEqual(document.cover_image.name, original_cover)
+        self.assertNotEqual(document.document_file.name, original_pdf)
+
+        response = self.client.post(
+            reverse('pr_documents_add'),
+            {
+                'category': str(test_category.pk),
+                'title': 'External Report 2025',
+                'publication_year': '2025',
+                'cover_image': self.make_image('external-cover.png', 'blue'),
+                'external_url': 'https://example.com/report.pdf',
+                'order': '2',
+                'is_published': 'on',
+            },
+        )
+        self.assertRedirects(response, reverse('pr_documents_list'))
+        external_document = PRDocument.objects.get(
+            title='External Report 2025',
+        )
+        no_source_document = PRDocument.objects.create(
+            category=test_category,
+            title='Report Without Source',
+            publication_year=2025,
+            cover_image=self.make_image('no-source-cover.png', 'red'),
+            is_published=True,
+        )
+
+        response = self.client.get(
+            reverse('navbar_detail', args=[self.navbar.pk])
+        )
+        self.assertContains(response, document.title)
+        self.assertContains(response, external_document.title)
+        self.assertContains(response, no_source_document.title)
+        self.assertContains(response, '2025-2029')
+        self.assertContains(
+            response,
+            reverse('pr_document_download', args=[document.pk]),
+        )
+        self.assertContains(response, external_document.external_url)
+        self.assertContains(response, 'data-pr-card')
+        self.assertNotContains(response, 'data-pr-language')
+        self.assertNotContains(response, 'pr-language-button')
+        self.assertNotContains(
+            response,
+            f'href="{reverse("pr_document_download", args=[no_source_document.pk])}"',
+        )
+        self.assertEqual(
+            self.client.get(document.cover_image.url).status_code,
+            200,
+        )
+
+        download_response = self.client.get(
+            reverse('pr_document_download', args=[document.pk])
+        )
+        self.assertEqual(download_response.status_code, 200)
+        self.assertIn(
+            'attachment',
+            download_response['Content-Disposition'],
+        )
+
+        external_response = self.client.get(
+            reverse('pr_document_download', args=[external_document.pk])
+        )
+        self.assertRedirects(
+            external_response,
+            external_document.external_url,
+            fetch_redirect_response=False,
+        )
+
+        category_delete_response = self.client.post(
+            reverse('pr_document_categories_delete', args=[test_category.pk])
+        )
+        self.assertRedirects(
+            category_delete_response,
+            reverse('pr_document_categories_list'),
+        )
+        self.assertTrue(
+            PRDocumentCategory.objects.filter(pk=test_category.pk).exists()
+        )
+
+        self.client.post(
+            reverse('pr_documents_delete', args=[document.pk])
+        )
+        self.assertFalse(PRDocument.objects.filter(pk=document.pk).exists())
+
+        self.client.post(
+            reverse('pr_documents_delete', args=[external_document.pk])
+        )
+        self.client.post(
+            reverse('pr_documents_delete', args=[no_source_document.pk])
+        )
+        self.client.post(
+            reverse('pr_document_categories_delete', args=[test_category.pk])
+        )
+        self.assertFalse(
+            PRDocumentCategory.objects.filter(pk=test_category.pk).exists()
+        )
+
+    def test_unpublished_files_are_not_public_and_upload_validation_is_strict(self):
+        document = self.create_document()
+
+        self.assertEqual(
+            self.client.get(
+                reverse('pr_document_download', args=[document.pk])
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(document.document_file.url).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(document.cover_image.url).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse('pr_document_cover', args=[document.pk])
+            ).status_code,
+            404,
+        )
+
+        self.client.force_login(self.user)
+        self.assertEqual(
+            self.client.get(document.document_file.url).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(document.cover_image.url).status_code,
+            200,
+        )
+
+        invalid_pdf_form = PRDocumentForm(
+            data={
+                'category': str(self.annual_reports.pk),
+                'title': 'Invalid PDF',
+                'publication_year': '2025',
+                'order': '0',
+            },
+            files={
+                'cover_image': self.make_image(),
+                'document_file': self.make_pdf(
+                    'invalid.pdf',
+                    b'not actually a pdf',
+                ),
+            },
+        )
+        self.assertFalse(invalid_pdf_form.is_valid())
+        self.assertIn('document_file', invalid_pdf_form.errors)
+
+        unsafe_url_form = PRDocumentForm(
+            data={
+                'category': str(self.annual_reports.pk),
+                'title': 'Unsafe URL',
+                'publication_year': '2025',
+                'external_url': 'javascript:alert(1)',
+                'order': '0',
+            },
+            files={'cover_image': self.make_image()},
+        )
+        self.assertFalse(unsafe_url_form.is_valid())
+        self.assertIn('external_url', unsafe_url_form.errors)
+
+        both_sources_form = PRDocumentForm(
+            data={
+                'category': str(self.annual_reports.pk),
+                'title': 'Two Sources',
+                'publication_year': '2025',
+                'external_url': 'https://example.com/report.pdf',
+                'order': '0',
+            },
+            files={
+                'cover_image': self.make_image(),
+                'document_file': self.make_pdf(),
+            },
+        )
+        self.assertFalse(both_sources_form.is_valid())
+        self.assertIn('external_url', both_sources_form.errors)

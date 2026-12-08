@@ -9,6 +9,32 @@ urlpatterns = [
     # =====================================================
 
     path(
+        'media/pr-documents/<path:storage_name>',
+        views.pr_protected_media,
+        {'kind': 'documents'},
+        name='pr_protected_document_media',
+    ),
+
+    path(
+        'media/pr-covers/<path:storage_name>',
+        views.pr_protected_media,
+        {'kind': 'covers'},
+        name='pr_protected_cover_media',
+    ),
+
+    path(
+        'public-relations/documents/<int:pk>/download/',
+        views.pr_document_download,
+        name='pr_document_download',
+    ),
+
+    path(
+        'public-relations/documents/<int:pk>/cover/',
+        views.pr_document_cover,
+        name='pr_document_cover',
+    ),
+
+    path(
         '',
         views.home,
         name='home'
@@ -53,6 +79,30 @@ urlpatterns = [
         'dashboard/',
         views.dashboard,
         name='dashboard'
+    ),
+
+    path(
+        'dashboard/corporate-directory/',
+        views.corporate_directory_management,
+        name='corporate_directory_management'
+    ),
+
+    path(
+        'dashboard/public-relations/',
+        views.public_relations_management,
+        name='public_relations_management',
+    ),
+
+    path(
+        'dashboard/organization-structure/',
+        views.organization_structure_management,
+        name='organization_structure_management'
+    ),
+
+    path(
+        'dashboard/organization-structure/ceo/edit/',
+        views.organization_structure_edit,
+        name='organization_structure_edit'
     ),
 
     path(

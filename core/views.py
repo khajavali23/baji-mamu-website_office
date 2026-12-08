@@ -6,11 +6,13 @@ from django.contrib.auth import authenticate, login, logout
 
 from django.contrib.auth.decorators import login_required
 
-from django.db.models import Count, Q
+from django.db.models import Count, Prefetch, Q
 
-from django.http import Http404
+from django.http import FileResponse, Http404
+import mimetypes
 
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from django.views.decorators.http import require_POST
 
@@ -28,7 +30,8 @@ from django.contrib.auth import update_session_auth_hash
 def home(request):
 
     banners = Banner.objects.filter(
-        is_active=True
+        is_active=True,
+        placement='homepage',
     ).prefetch_related(
         'buttons'
     ).order_by(
@@ -36,7 +39,10 @@ def home(request):
         '-created_at'
     )
 
-    news = News.objects.all()[:7]
+    news = News.objects.filter(
+        is_active=True,
+        placement='homepage',
+    )[:7]
 
     pages = NavigationPage.objects.prefetch_related(
         'documents',
@@ -71,6 +77,60 @@ def navbar_detail(request, pk):
         is_active=True
     )
 
+    if navbar.name == 'PR':
+        categories = list(
+            PRDocumentCategory.objects.filter(
+                is_active=True,
+            ).order_by(
+                'order',
+                'name',
+            )
+        )
+        documents = list(
+            PRDocument.objects.filter(
+                category__is_active=True,
+                is_published=True,
+            ).select_related(
+                'category',
+            ).order_by(
+                'order',
+                '-publication_year',
+                'title',
+            )
+        )
+
+        years = [document.publication_year for document in documents]
+        first_year = min([2010, *years])
+        last_year = max([timezone.localdate().year, *years])
+        first_range = (first_year // 5) * 5
+        last_range = (last_year // 5) * 5
+        year_ranges = [
+            {'start': year, 'end': year + 4}
+            for year in range(first_range, last_range + 1, 5)
+        ]
+        selected_document = documents[0] if documents else None
+
+        return render(
+            request,
+            'frontend/public_relations.html',
+            {
+                'navbar': navbar,
+                'categories': categories,
+                'documents': documents,
+                'year_ranges': year_ranges,
+                'selected_document': selected_document,
+                'legacy_resources': navbar.items.filter(
+                    is_active=True,
+                ).select_related(
+                    'navigation_document',
+                    'navigation_link',
+                ).order_by(
+                    'order',
+                    'name',
+                ),
+            }
+        )
+
     return render(
         request,
         'frontend/navigation_section.html',
@@ -80,11 +140,77 @@ def navbar_detail(request, pk):
     )
 
 
+def _pr_resource_is_public(document):
+    return (
+        document.is_published
+        and document.category.is_active
+    )
+
+
+def _serve_pr_file(file_field, *, as_attachment):
+    if not file_field:
+        raise Http404
+    content_type = mimetypes.guess_type(file_field.name)[0]
+    return FileResponse(
+        file_field.open('rb'),
+        as_attachment=as_attachment,
+        filename=file_field.name.rsplit('/', 1)[-1],
+        content_type=content_type or 'application/octet-stream',
+    )
+
+
+def pr_document_download(request, pk):
+    document = get_object_or_404(
+        PRDocument.objects.select_related('category'),
+        pk=pk,
+    )
+    if not _pr_resource_is_public(document):
+        if not request.user.is_authenticated:
+            raise Http404
+    if document.external_url:
+        return redirect(document.external_url)
+    return _serve_pr_file(document.document_file, as_attachment=True)
+
+
+def pr_document_cover(request, pk):
+    document = get_object_or_404(
+        PRDocument.objects.select_related('category'),
+        pk=pk,
+    )
+    if not _pr_resource_is_public(document) and not request.user.is_authenticated:
+        raise Http404
+    return _serve_pr_file(document.cover_image, as_attachment=False)
+
+
+def pr_protected_media(request, kind, storage_name):
+    if kind == 'documents':
+        stored_name = f'pr-documents/{storage_name}'
+        document = PRDocument.objects.filter(
+            document_file=stored_name,
+        ).select_related('category').first()
+        if document:
+            if not _pr_resource_is_public(document):
+                if not request.user.is_authenticated:
+                    raise Http404
+            return _serve_pr_file(document.document_file, as_attachment=True)
+    elif kind == 'covers':
+        stored_name = f'pr-covers/{storage_name}'
+        document = PRDocument.objects.filter(
+            cover_image=stored_name,
+        ).select_related('category').first()
+        if document:
+            if not _pr_resource_is_public(document) and not request.user.is_authenticated:
+                raise Http404
+            return _serve_pr_file(document.cover_image, as_attachment=False)
+    raise Http404
+
+
 def page_detail(request, pk):
 
     page = get_object_or_404(
         NavigationPage.objects.select_related(
-            'navigation_item__navbar'
+            'navigation_item__navbar',
+            'navigation_item__navigation_document',
         ).prefetch_related(
             'documents',
             'links',
@@ -92,6 +218,81 @@ def page_detail(request, pk):
         ),
         pk=pk
     )
+
+    if (
+        page.navigation_item.name == 'Corporate Directory'
+        and page.navigation_item.navbar.name == 'Arab Invest'
+    ):
+        return render(
+            request,
+            'frontend/corporate_directory.html',
+            {
+                'page': page,
+                'breadcrumbs': crumbs(page.navigation_item),
+                'employees': DirectoryEmployee.objects.filter(
+                    is_active=True
+                ),
+                'directory_document': getattr(
+                    page.navigation_item,
+                    'navigation_document',
+                    None,
+                ),
+                'directory_banners': Banner.objects.filter(
+                    is_active=True,
+                    placement='corporate_directory',
+                ).prefetch_related('buttons'),
+                'directory_news': News.objects.filter(
+                    is_active=True,
+                    placement='corporate_directory',
+                ),
+            }
+        )
+
+    if (
+        page.navigation_item.name == 'Organization Structure'
+        and page.navigation_item.navbar.name == 'Arab Invest'
+    ):
+        structure = OrganizationStructure.objects.filter(
+            is_active=True
+        ).order_by(
+            'order',
+            'pk',
+        ).first()
+        departments = Department.objects.none()
+        if structure:
+            departments = Department.objects.filter(
+                structure=structure,
+                is_active=True,
+            ).prefetch_related(
+                Prefetch(
+                    'subdepartments',
+                    queryset=Subdepartment.objects.filter(
+                        is_active=True
+                    ).order_by(
+                        'order',
+                        'name',
+                    ),
+                    to_attr='active_subdepartments',
+                )
+            ).order_by(
+                'order',
+                'name',
+            )
+
+        return render(
+            request,
+            'frontend/organization_structure.html',
+            {
+                'page': page,
+                'organization_structure': structure,
+                'departments': departments,
+                'organization_document': getattr(
+                    page.navigation_item,
+                    'navigation_document',
+                    None,
+                ),
+            }
+        )
 
     return render(
         request,
@@ -301,6 +502,93 @@ def dashboard(request):
                 ActivityLog.objects.select_related(
                     'user'
                 )[:10]
+        }
+    )
+
+
+@login_required
+def corporate_directory_management(request):
+    directory_page = NavigationPage.objects.filter(
+        navigation_item__name='Corporate Directory',
+        navigation_item__navbar__name='Arab Invest',
+    ).select_related(
+        'navigation_item'
+    ).first()
+
+    return render(
+        request,
+        'dashboard/corporate_directory.html',
+        {
+            'directory_page': directory_page,
+            'employee_count': DirectoryEmployee.objects.count(),
+            'banner_count': Banner.objects.filter(
+                placement='corporate_directory'
+            ).count(),
+            'news_count': News.objects.filter(
+                placement='corporate_directory'
+            ).count(),
+        }
+    )
+
+
+@login_required
+def organization_structure_management(request):
+    structure = OrganizationStructure.objects.order_by(
+        'order',
+        'pk',
+    ).first()
+    if structure is None:
+        raise Http404('Organization structure has not been initialized.')
+
+    departments = Department.objects.filter(
+        structure=structure
+    )
+
+    return render(
+        request,
+        'dashboard/organization_structure.html',
+        {
+            'structure': structure,
+            'department_count': departments.count(),
+            'subdepartment_count': Subdepartment.objects.filter(
+                department__structure=structure
+            ).count(),
+        }
+    )
+
+
+@login_required
+def organization_structure_edit(request):
+    structure = OrganizationStructure.objects.order_by(
+        'order',
+        'pk',
+    ).first()
+    if structure is None:
+        raise Http404('Organization structure has not been initialized.')
+
+    return crud(
+        request,
+        OrganizationStructureForm,
+        OrganizationStructure,
+        'dashboard/form.html',
+        'Edit CEO Heading',
+        'organization_structure_management',
+        structure.pk,
+    )
+
+
+@login_required
+def public_relations_management(request):
+    return render(
+        request,
+        'dashboard/public_relations.html',
+        {
+            'category_count': PRDocumentCategory.objects.count(),
+            'document_count': PRDocument.objects.count(),
+            'published_document_count': PRDocument.objects.filter(
+                is_published=True,
+                category__is_active=True,
+            ).count(),
         }
     )
 
@@ -804,6 +1092,55 @@ def page_delete(request, pk):
 # =========================================================
 
 RESOURCE_MAP = {
+    'directory_employees': (
+        DirectoryEmployee,
+        DirectoryEmployeeForm,
+        'Directory Employees',
+        'Add Directory Employee',
+        'directory_employee_add',
+        'directory_employee_edit',
+        'directory_employee_delete'
+    ),
+
+    'organization_departments': (
+        Department,
+        DepartmentForm,
+        'Organization Departments',
+        'Add Department',
+        'organization_department_add',
+        'organization_department_edit',
+        'organization_department_delete'
+    ),
+
+    'organization_subdepartments': (
+        Subdepartment,
+        SubdepartmentForm,
+        'Organization Subdepartments',
+        'Add Subdepartment',
+        'organization_subdepartment_add',
+        'organization_subdepartment_edit',
+        'organization_subdepartment_delete'
+    ),
+
+    'pr_document_categories': (
+        PRDocumentCategory,
+        PRDocumentCategoryForm,
+        'PR Document Categories',
+        'Add PR Category',
+        'pr_document_category_add',
+        'pr_document_category_edit',
+        'pr_document_category_delete'
+    ),
+
+    'pr_documents': (
+        PRDocument,
+        PRDocumentForm,
+        'PR Documents',
+        'Add PR Document',
+        'pr_document_add',
+        'pr_document_edit',
+        'pr_document_delete'
+    ),
 
     'page_documents': (
         PageDocument,
@@ -875,6 +1212,34 @@ RESOURCE_MAP = {
 def resource_list(request, key):
 
     model, form, title, _, _, _, _ = RESOURCE_MAP[key]
+    kinds = {
+        'directory_employees': 'directory_employee',
+        'organization_departments': 'organization_department',
+        'organization_subdepartments': 'organization_subdepartment',
+        'pr_document_categories': 'pr_document_category',
+        'pr_documents': 'pr_document',
+    }
+    kind = kinds.get(key, 'resource')
+    items = model.objects.all()
+    if key == 'organization_departments':
+        structure = OrganizationStructure.objects.order_by(
+            'order',
+            'pk',
+        ).first()
+        items = items.filter(structure=structure) if structure else items.none()
+    elif key == 'organization_subdepartments':
+        structure = OrganizationStructure.objects.order_by(
+            'order',
+            'pk',
+        ).first()
+        items = (
+            items.filter(department__structure=structure)
+            if structure
+            else items.none()
+        )
+        items = items.select_related('department__structure')
+    elif key == 'pr_documents':
+        items = items.select_related('category')
 
     return render(
         request,
@@ -882,10 +1247,21 @@ def resource_list(request, key):
         {
             'title': title,
             'description':
-                'Database-managed resources.',
-            'items':
-                model.objects.all(),
-            'kind': 'resource',
+                (
+                    'Manage employee names, extensions and display order.'
+                    if key == 'directory_employees'
+                    else 'Manage department names, order and publication status.'
+                    if key == 'organization_departments'
+                    else 'Manage subdepartments and their parent departments.'
+                    if key == 'organization_subdepartments'
+                    else 'Manage PR categories and their display order.'
+                    if key == 'pr_document_categories'
+                    else 'Manage report metadata, covers, PDF files, external URLs and publication status.'
+                    if key == 'pr_documents'
+                    else 'Database-managed resources.'
+                ),
+            'items': items,
+            'kind': kind,
             'resource_key': key,
             'add_name':
                 key + '_add',
@@ -931,6 +1307,15 @@ def resource_edit(request, key, pk):
 @login_required
 def resource_delete(request, key, pk):
 
+    if key == 'pr_document_categories' and request.method == 'POST':
+        category = get_object_or_404(PRDocumentCategory, pk=pk)
+        if category.documents.exists():
+            messages.error(
+                request,
+                'This category still contains documents. Move or delete them before deleting the category.',
+            )
+            return redirect(key + '_list')
+
     return delete_obj(
         request,
         RESOURCE_MAP[key][0],
@@ -945,18 +1330,29 @@ def resource_delete(request, key, pk):
 
 @login_required
 def banner_list(request):
+    placement = request.GET.get('placement')
+    banners = Banner.objects.annotate(
+        button_count=Count('buttons')
+    )
+    if placement in dict(Banner.PLACEMENTS):
+        banners = banners.filter(placement=placement)
 
     return render(
         request,
         'dashboard/list.html',
         {
-            'title': 'Banners',
+            'title': (
+                'Communication Banners'
+                if placement == 'corporate_directory'
+                else 'Banners'
+            ),
             'description':
-                'Homepage hero content and carousel slides.',
-            'items':
-                Banner.objects.annotate(
-                    button_count=Count('buttons')
-                ).all(),
+                (
+                    'Banners displayed below the Corporate Directory.'
+                    if placement == 'corporate_directory'
+                    else 'Homepage hero content and carousel slides.'
+                ),
+            'items': banners,
             'kind': 'banner',
             'add_name': 'banner_add',
             'edit_name': 'banner_edit',
@@ -967,6 +1363,12 @@ def banner_list(request):
 
 @login_required
 def banner_add(request):
+    placement = request.GET.get('placement')
+    initial = (
+        {'placement': placement}
+        if placement in dict(Banner.PLACEMENTS)
+        else None
+    )
 
     return crud(
         request,
@@ -974,7 +1376,8 @@ def banner_add(request):
         Banner,
         'dashboard/form.html',
         'Create Banner',
-        'banner_list'
+        'banner_list',
+        initial=initial
     )
 
 
@@ -1242,16 +1645,27 @@ def banner_preview(
 
 @login_required
 def news_list(request):
+    placement = request.GET.get('placement')
+    news = News.objects.all()
+    if placement in dict(News.PLACEMENTS):
+        news = news.filter(placement=placement)
 
     return render(
         request,
         'dashboard/list.html',
         {
-            'title': 'News & Updates',
+            'title': (
+                'Corporate Directory News'
+                if placement == 'corporate_directory'
+                else 'News & Updates'
+            ),
             'description':
-                'Editorial updates shown on the homepage.',
-            'items':
-                News.objects.all(),
+                (
+                    'Published news displayed below the Corporate Directory.'
+                    if placement == 'corporate_directory'
+                    else 'Editorial updates shown on the homepage.'
+                ),
+            'items': news,
             'kind': 'news',
             'add_name': 'news_add',
             'edit_name': 'news_edit',
@@ -1262,6 +1676,12 @@ def news_list(request):
 
 @login_required
 def news_add(request):
+    placement = request.GET.get('placement')
+    initial = (
+        {'placement': placement}
+        if placement in dict(News.PLACEMENTS)
+        else None
+    )
 
     return crud(
         request,
@@ -1269,7 +1689,8 @@ def news_add(request):
         News,
         'dashboard/form.html',
         'Create News',
-        'news_list'
+        'news_list',
+        initial=initial
     )
 
 

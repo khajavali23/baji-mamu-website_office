@@ -2,9 +2,17 @@
 
 (() => {
     const input = document.querySelector('[data-section-image-input]');
-    const preview = document.getElementById('section-image-preview');
-    const label = document.getElementById('section-image-preview-label');
-    const clearInput = document.querySelector('input[name="image-clear"]');
+    const preview = input
+        ? document.getElementById(input.dataset.previewTarget || 'section-image-preview')
+        : null;
+    const label = input
+        ? document.getElementById(input.dataset.previewLabel || 'section-image-preview-label')
+        : null;
+    const clearInput = document.querySelector(
+        `input[name="${input?.name}-clear"]`
+    );
+    const currentLabel = input?.dataset.currentLabel || 'Current section image';
+    const emptyLabel = input?.dataset.emptyLabel || 'No section image uploaded.';
     let previewUrl = '';
 
     if (!input || !preview || !label) {
@@ -20,11 +28,11 @@
         if (preview.dataset.originalSrc) {
             preview.src = preview.dataset.originalSrc;
             preview.hidden = false;
-            label.textContent = 'Current section image';
+            label.textContent = currentLabel;
         } else {
             preview.removeAttribute('src');
             preview.hidden = true;
-            label.textContent = 'No section image uploaded.';
+            label.textContent = emptyLabel;
         }
     };
 
@@ -60,7 +68,7 @@
             }
             preview.removeAttribute('src');
             preview.hidden = true;
-            label.textContent = 'The section image will be removed when saved.';
+            label.textContent = `The ${currentLabel.replace('Current ', '').toLowerCase()} will be removed when saved.`;
         } else {
             showOriginalPreview();
         }

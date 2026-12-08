@@ -48,6 +48,40 @@
                 </div>
             {% endif %}
 
+            {% if field.name == 'image' and title == 'Edit Page' or field.name == 'image' and title == 'Create Page' %}
+                <div class="section-image-preview" aria-live="polite">
+                    {% if object and object.image %}
+                        <img
+                            id="page-image-preview"
+                            src="{{ object.image.url }}"
+                            data-original-src="{{ object.image.url }}"
+                            alt="Current image for {{ object.heading }}"
+                        >
+                        <span id="page-image-preview-label">Current page image</span>
+                    {% else %}
+                        <img id="page-image-preview" data-original-src="" alt="" hidden>
+                        <span id="page-image-preview-label">No page image uploaded.</span>
+                    {% endif %}
+                </div>
+            {% endif %}
+
+            {% if field.name == 'cover_image' %}
+                <div class="section-image-preview" aria-live="polite">
+                    {% if object and object.cover_image %}
+                        <img
+                            id="pr-cover-preview"
+                            src="{% url 'pr_document_cover' object.pk %}"
+                            data-original-src="{% url 'pr_document_cover' object.pk %}"
+                            alt="Current cover for {{ object.title }}"
+                        >
+                        <span id="pr-cover-preview-label">Current report cover</span>
+                    {% else %}
+                        <img id="pr-cover-preview" data-original-src="" alt="" hidden>
+                        <span id="pr-cover-preview-label">No report cover uploaded.</span>
+                    {% endif %}
+                </div>
+            {% endif %}
+
             {% if field.help_text %}
                 <small>{{ field.help_text }}</small>
             {% endif %}

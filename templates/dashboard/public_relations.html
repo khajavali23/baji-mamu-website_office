@@ -1,0 +1,38 @@
+{% extends 'dashboard/base.html' %}
+{% block content %}
+<div class="head">
+    <div>
+        <small>CMS / PUBLIC RELATIONS</small>
+        <h1>Public Relations Archive</h1>
+        <p>Manage report categories, covers, PDF files, external links and publication status.</p>
+    </div>
+</div>
+
+<div class="stats">
+    <div><i class="fa-solid fa-folder-tree"></i><strong>{{ category_count }}</strong><span>Categories</span></div>
+    <div><i class="fa-regular fa-file-lines"></i><strong>{{ document_count }}</strong><span>Reports</span></div>
+    <div><i class="fa-solid fa-globe"></i><strong>{{ published_document_count }}</strong><span>Published reports</span></div>
+</div>
+
+<div class="dash-grid">
+    <section class="panel">
+        <small>DOCUMENT CATEGORIES</small>
+        <h2>Organize the archive</h2>
+        <p>Active categories appear as tabs on the Public Relations page.</p>
+        <div class="quick">
+            <a href="{% url 'pr_document_categories_list' %}">Manage categories <b>→</b></a>
+            <a href="{% url 'pr_document_categories_add' %}">Add category <b>→</b></a>
+        </div>
+    </section>
+
+    <section class="panel">
+        <small>REPORTS</small>
+        <h2>Report covers and publication</h2>
+        <p>Use an actual report cover and publication year. Attach a PDF or an external HTTP/HTTPS URL to each report.</p>
+        <div class="quick">
+            <a href="{% url 'pr_documents_list' %}">Manage reports <b>→</b></a>
+            <a href="{% url 'pr_documents_add' %}">Add report <b>→</b></a>
+        </div>
+    </section>
+</div>
+{% endblock %}

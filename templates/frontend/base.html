@@ -25,7 +25,7 @@
 
     <link
         rel="stylesheet"
-        href="{% static 'css/site.css' %}?v=5"
+        href="{% static 'css/site.css' %}?v=9"
     >
 
     <link
@@ -519,7 +519,7 @@
                     href="{{ section_url }}"
                     {% if request.path == section_url or page.navigation_item.navbar_id == navbar.pk or item.navbar_id == navbar.pk %}aria-current="page"{% endif %}
                 >
-                    {{ navbar.name }}
+                    {% if navbar.name == 'PR' %}Public Relations{% else %}{{ navbar.name }}{% endif %}
                 </a>
 
             {% elif navbar.url %}
@@ -531,7 +531,7 @@
                     rel="noopener"
                 >
 
-                    {{ navbar.name }}
+                    {% if navbar.name == 'PR' %}Public Relations{% else %}{{ navbar.name }}{% endif %}
 
                     <i class="fa-solid fa-arrow-up-right-from-square"></i>
 
@@ -541,7 +541,7 @@
             {% else %}
 
                 <span class="nav-static">
-                    {{ navbar.name }}
+                    {% if navbar.name == 'PR' %}Public Relations{% else %}{{ navbar.name }}{% endif %}
                 </span>
 
             {% endif %}
@@ -574,7 +574,7 @@
                         href="{{ section_url }}"
                         {% if request.path == section_url or page.navigation_item.navbar_id == navbar.pk or item.navbar_id == navbar.pk %}aria-current="page"{% endif %}
                     >
-                        {{ navbar.name }}
+                        {% if navbar.name == 'PR' %}Public Relations{% else %}{{ navbar.name }}{% endif %}
                     </a>
 
                 {% elif navbar.url %}
@@ -587,7 +587,7 @@
                     >
 
                         <span>
-                            {{ navbar.name }}
+                            {% if navbar.name == 'PR' %}Public Relations{% else %}{{ navbar.name }}{% endif %}
                         </span>
 
                         <i class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -598,7 +598,7 @@
                 {% else %}
 
                     <span class="mobile-nav-static">
-                        {{ navbar.name }}
+                        {% if navbar.name == 'PR' %}Public Relations{% else %}{{ navbar.name }}{% endif %}
                     </span>
 
                 {% endif %}
@@ -639,7 +639,7 @@
 
 
 
-<script src="{% static 'js/site.js' %}?v=2"></script>
+<script src="{% static 'js/site.js' %}?v=3"></script>
 
 </body>
 

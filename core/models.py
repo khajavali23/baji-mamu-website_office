@@ -1,5 +1,10 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import (
+    FileExtensionValidator,
+    RegexValidator,
+    URLValidator,
+)
 from django.db import models
 from django.urls import reverse
 
@@ -133,8 +138,166 @@ class NavigationImage(Stamp):
     navigation_item=models.OneToOneField(NavigationItem,on_delete=models.CASCADE,related_name='navigation_image'); name=models.CharField(max_length=180); image=models.ImageField(upload_to='navigation-images/'); order=models.PositiveIntegerField(default=0)
     def __str__(self): return self.name
 
+class DirectoryEmployee(Stamp):
+    name = models.CharField(max_length=180)
+    extension = models.CharField(
+        max_length=10,
+        unique=True,
+        validators=[
+            RegexValidator(
+                regex=r'^[0-9]{1,10}$',
+                message='Enter a numeric telephone extension.',
+            )
+        ],
+    )
+    department = models.CharField(max_length=120, blank=True)
+    order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ('order', 'name')
+
+    def __str__(self):
+        return f'{self.name} ({self.extension})'
+
+
+class OrganizationStructure(Stamp):
+    heading = models.CharField(max_length=180, default='CEO')
+    is_active = models.BooleanField(default=True)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ('order', 'pk')
+
+    def __str__(self):
+        return self.heading
+
+
+class Department(Stamp):
+    structure = models.ForeignKey(
+        OrganizationStructure,
+        on_delete=models.CASCADE,
+        related_name='departments',
+    )
+    name = models.CharField(max_length=180)
+    order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ('order', 'name')
+        constraints = [
+            models.UniqueConstraint(
+                fields=('structure', 'name'),
+                name='unique_department_name_per_structure',
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class Subdepartment(Stamp):
+    department = models.ForeignKey(
+        Department,
+        on_delete=models.CASCADE,
+        related_name='subdepartments',
+    )
+    name = models.CharField(max_length=180)
+    order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ('order', 'name')
+        constraints = [
+            models.UniqueConstraint(
+                fields=('department', 'name'),
+                name='unique_subdepartment_name_per_department',
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class PRDocumentCategory(Stamp):
+    name = models.CharField(max_length=100, unique=True)
+    order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ('order', 'name')
+        verbose_name = 'PR document category'
+        verbose_name_plural = 'PR document categories'
+
+    def __str__(self):
+        return self.name
+
+
+class PRDocument(Stamp):
+    category = models.ForeignKey(
+        PRDocumentCategory,
+        on_delete=models.PROTECT,
+        related_name='documents',
+    )
+    title = models.CharField(max_length=240)
+    publication_year = models.PositiveSmallIntegerField(
+        validators=[RegexValidator(r'^[0-9]{4}$', 'Enter a four-digit year.')],
+    )
+    cover_image = models.ImageField(upload_to='pr-covers/')
+    document_file = models.FileField(
+        upload_to='pr-documents/',
+        blank=True,
+        validators=[FileExtensionValidator(allowed_extensions=['pdf'])],
+    )
+    external_url = models.URLField(
+        max_length=1000,
+        blank=True,
+        validators=[URLValidator(schemes=['http', 'https'])],
+    )
+    order = models.PositiveIntegerField(default=0)
+    is_published = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ('order', '-publication_year', 'title')
+        constraints = [
+            models.CheckConstraint(
+                check=(
+                    models.Q(document_file='')
+                    | models.Q(external_url='')
+                ),
+                name='pr_document_has_at_most_one_source',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.title} ({self.publication_year})'
+
+    def clean(self):
+        super().clean()
+        has_file = bool(self.document_file)
+        has_url = bool(self.external_url)
+        if has_file and has_url:
+            raise ValidationError(
+                'Provide either an uploaded PDF or an external URL, not both.'
+            )
+
+
 class Banner(Stamp):
-    title=models.CharField(max_length=240); description=models.TextField(blank=True); image=models.ImageField(upload_to='banners/',blank=True,null=True); order=models.PositiveIntegerField(default=0); is_active=models.BooleanField(default=True)
+    PLACEMENTS = [
+        ('homepage', 'Homepage'),
+        ('corporate_directory', 'Corporate Directory'),
+    ]
+
+    title = models.CharField(max_length=240)
+    description = models.TextField(blank=True)
+    image = models.ImageField(upload_to='banners/', blank=True, null=True)
+    order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    placement = models.CharField(
+        max_length=32,
+        choices=PLACEMENTS,
+        default='homepage',
+    )
     class Meta: ordering=('order','-created_at')
     def __str__(self): return self.title
 
@@ -160,8 +323,27 @@ class BannerButton(Stamp):
     def __str__(self): return self.text
 
 class News(Stamp):
-    heading=models.CharField(max_length=220); paragraph=models.TextField(); image=models.ImageField(upload_to='news/',blank=True,null=True); date=models.DateField(); link=models.URLField(max_length=1000,blank=True)
-    class Meta: ordering=('-date','-created_at')
+    PLACEMENTS = [
+        ('homepage', 'Homepage'),
+        ('corporate_directory', 'Corporate Directory'),
+    ]
+
+    heading = models.CharField(max_length=220)
+    paragraph = models.TextField()
+    image = models.ImageField(upload_to='news/', blank=True, null=True)
+    date = models.DateField()
+    link = models.URLField(max_length=1000, blank=True)
+    is_active = models.BooleanField(default=True)
+    order = models.PositiveIntegerField(default=0)
+    placement = models.CharField(
+        max_length=32,
+        choices=PLACEMENTS,
+        default='homepage',
+    )
+
+    class Meta:
+        ordering = ('order', '-date', '-created_at')
+
     def __str__(self): return self.heading
 
 class ActivityLog(Stamp):

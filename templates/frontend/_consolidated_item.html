@@ -12,6 +12,16 @@
             {% endfor %}
         </div>
     </details>
+{% elif item.item_type == 'page' and item.page and item.name == 'Corporate Directory' and navbar.name == 'Arab Invest' %}
+    <a class="consolidated-resource" href="{% url 'page_detail' item.page.pk %}">
+        <span>{{ item.name }}</span>
+        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+    </a>
+{% elif item.item_type == 'page' and item.page and item.name == 'Organization Structure' and navbar.name == 'Arab Invest' %}
+    <a class="consolidated-resource" href="{% url 'page_detail' item.page.pk %}">
+        <span>{{ item.name }}</span>
+        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+    </a>
 {% elif item.item_type == 'page' and item.page %}
     <details class="consolidated-group consolidated-page-group" open>
         <summary>

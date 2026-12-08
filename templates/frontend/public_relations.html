@@ -1,0 +1,149 @@
+{% extends 'frontend/base.html' %}
+{% load static %}
+{% block title %}Public Relations · Arab Invest Intranet{% endblock %}
+{% block content %}
+<section class="pr-page">
+    <div class="pr-layout">
+        <aside class="pr-intro">
+            <div class="pr-eyebrow"><span>Arab Invest Intranet</span></div>
+            <h1>Public Relations</h1>
+
+            <div class="pr-selected" id="pr-selected-document">
+                {% if selected_document %}
+                    <div id="pr-selected-details">
+                        <h2 id="pr-selected-title">{{ selected_document.title }}</h2>
+                        <p class="pr-selected-meta" id="pr-selected-meta">
+                            {{ selected_document.category.name }} · {{ selected_document.publication_year }}
+                        </p>
+                        <div class="pr-selected-cover">
+                            <img
+                                id="pr-selected-cover-image"
+                                src="{% url 'pr_document_cover' selected_document.pk %}"
+                                alt="{{ selected_document.title }} cover"
+                            >
+                        </div>
+                        <a
+                            class="pr-selected-action"
+                            id="pr-selected-action"
+                            {% if selected_document.document_file or selected_document.external_url %}
+                                href="{% if selected_document.external_url %}{{ selected_document.external_url }}{% else %}{% url 'pr_document_download' selected_document.pk %}{% endif %}"
+                            {% else %}
+                                hidden
+                            {% endif %}
+                            {% if selected_document.external_url %}target="_blank" rel="noopener noreferrer"{% endif %}
+                        >
+                            <i class="fa-solid {% if selected_document.external_url %}fa-arrow-up-right-from-square{% else %}fa-download{% endif %}" aria-hidden="true"></i>
+                            <span id="pr-selected-action-label">{% if selected_document.external_url %}Open document{% else %}Download document{% endif %}</span>
+                        </a>
+                    </div>
+                    <div class="pr-selected-empty" id="pr-selected-empty" hidden>
+                        No published reports match this category and year.
+                    </div>
+                {% else %}
+                    <div class="pr-selected-empty">
+                        Select a published report to view its cover.
+                    </div>
+                {% endif %}
+            </div>
+        </aside>
+
+        <section class="pr-archive" aria-label="Public Relations documents">
+            <div class="pr-category-tabs" role="tablist" aria-label="Document categories">
+                {% for category in categories %}
+                    <button
+                        type="button"
+                        class="pr-category-tab{% if forloop.first %} is-active{% endif %}"
+                        role="tab"
+                        data-pr-category="{{ category.pk }}"
+                        aria-selected="{% if forloop.first %}true{% else %}false{% endif %}"
+                    >{{ category.name }}</button>
+                {% empty %}
+                    <p class="pr-empty">No active report categories are available.</p>
+                {% endfor %}
+            </div>
+
+            {% if categories %}
+                <div class="pr-archive-content">
+                    <div class="pr-year-filters" aria-label="Filter reports by publication year">
+                        <button type="button" class="pr-year-filter is-active" data-pr-year="all" aria-pressed="true">All</button>
+                        {% for range in year_ranges %}
+                            <button
+                                type="button"
+                                class="pr-year-filter"
+                                data-pr-year="{{ range.start }}:{{ range.end }}"
+                                aria-pressed="false"
+                            >{{ range.start }}-{{ range.end }}</button>
+                        {% endfor %}
+                    </div>
+
+                    <div class="pr-document-grid" id="pr-document-grid">
+                        {% for document in documents %}
+                            <article
+                                class="pr-document-card"
+                                data-pr-card
+                                data-category="{{ document.category_id }}"
+                                data-year="{{ document.publication_year }}"
+                                data-title="{{ document.title }}"
+                                data-category-name="{{ document.category.name }}"
+                                data-url="{% if document.external_url %}{{ document.external_url }}{% elif document.document_file %}{% url 'pr_document_download' document.pk %}{% endif %}"
+                                data-external="{{ document.external_url|yesno:'true,false' }}"
+                            >
+                                <button
+                                    type="button"
+                                    class="pr-document-select"
+                                    data-pr-select
+                                    aria-label="Preview {{ document.title }}"
+                                    aria-pressed="{% if document == selected_document %}true{% else %}false{% endif %}"
+                                >
+                                    <img
+                                        src="{% url 'pr_document_cover' document.pk %}"
+                                        alt="{{ document.title }} cover"
+                                        loading="lazy"
+                                    >
+                                    <span class="pr-document-caption">
+                                        <strong>{{ document.title }}</strong>
+                                        <small>{{ document.publication_year }}</small>
+                                    </span>
+                                </button>
+                                {% if document.document_file or document.external_url %}
+                                    <a
+                                        class="pr-card-action"
+                                        href="{% if document.external_url %}{{ document.external_url }}{% else %}{% url 'pr_document_download' document.pk %}{% endif %}"
+                                        aria-label="{% if document.external_url %}Open{% else %}Download{% endif %} {{ document.title }}"
+                                        {% if document.external_url %}target="_blank" rel="noopener noreferrer"{% endif %}
+                                    >
+                                        <i class="fa-solid {% if document.external_url %}fa-arrow-up-right-from-square{% else %}fa-download{% endif %}" aria-hidden="true"></i>
+                                    </a>
+                                {% endif %}
+                            </article>
+                        {% endfor %}
+                    </div>
+                    <p class="pr-empty pr-no-results" id="pr-no-results" {% if documents %}hidden{% endif %}>
+                        No published reports match this category and year.
+                    </p>
+                </div>
+            {% endif %}
+
+            {% if legacy_resources %}
+                <section class="pr-existing-resources" aria-label="Existing Public Relations resources">
+                    <h2>Other Public Relations resources</h2>
+                    <div>
+                        {% for item in legacy_resources %}
+                            {% if item.item_type == 'document' and item.navigation_document %}
+                                <a href="{% url 'navigation_detail' item.pk %}" target="_blank" rel="noopener">
+                                    <i class="fa-regular fa-file-pdf" aria-hidden="true"></i>{{ item.name }}
+                                </a>
+                            {% elif item.item_type == 'link' and item.navigation_link %}
+                                <a href="{% url 'navigation_detail' item.pk %}" target="_blank" rel="noopener">
+                                    <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>{{ item.name }}
+                                </a>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                </section>
+            {% endif %}
+        </section>
+    </div>
+</section>
+<script src="{% static 'js/public_relations.js' %}?v=1"></script>
+{% endblock %}

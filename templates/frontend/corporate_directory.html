@@ -1,0 +1,113 @@
+{% extends 'frontend/base.html' %}
+{% block title %}{{ page.heading }} · Corporate Directory{% endblock %}
+{% block content %}
+<section class="corporate-directory">
+    <section class="corporate-directory-main" aria-labelledby="directory-title">
+        <div class="corporate-directory-layout">
+            <header class="corporate-directory-intro">
+                <span class="corporate-directory-eyebrow">ARAB INVEST INTRANET</span>
+                <h1 id="directory-title">{{ page.heading }}</h1>
+                <p class="corporate-directory-subtitle">{{ page.content|linebreaksbr }}</p>
+                <div class="corporate-directory-image">
+                    {% if page.image %}
+                        <img src="{{ page.image.url }}" alt="{{ page.heading }}" loading="lazy">
+                    {% else %}
+                        <p>No directory image has been uploaded.</p>
+                    {% endif %}
+                </div>
+                {% if directory_document %}
+                    <a class="corporate-directory-pdf" href="{{ directory_document.document.url }}" target="_blank" rel="noopener">
+                        <span>{{ directory_document.name }}</span>
+                        <i class="fa-regular fa-file-pdf" aria-hidden="true"></i>
+                    </a>
+                {% endif %}
+            </header>
+
+            <section class="directory-panel" aria-label="Employee directory">
+                <label class="directory-search">
+                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                    <input
+                        id="directorySearch"
+                        type="search"
+                        placeholder="Search by name or extension"
+                        autocomplete="off"
+                        aria-label="Search employees by name or extension"
+                    >
+                </label>
+
+                <div class="directory-results" id="directoryResults" aria-live="polite">
+                    {% for employee in employees %}
+                        <article
+                            class="directory-employee"
+                            data-directory-employee
+                            data-search="{{ employee.name|lower }} {{ employee.extension }} {{ employee.department|lower }}"
+                        >
+                            <span>{{ employee.name }}</span>
+                            <strong>{{ employee.extension }}</strong>
+                        </article>
+                    {% endfor %}
+                    <p class="directory-empty-state" data-directory-empty-state {% if employees %}hidden{% endif %}>
+                        No employee records are available yet.
+                    </p>
+                </div>
+            </section>
+        </div>
+    </section>
+
+    <section class="directory-communications" aria-labelledby="directory-communications-title">
+        <div class="directory-communications-inner">
+            <header>
+                <span class="corporate-directory-eyebrow">ARAB INVEST INTRANET</span>
+                <h2 id="directory-communications-title">Communication</h2>
+            </header>
+
+            {% if directory_banners %}
+                <div class="directory-banner-list">
+                    {% for banner in directory_banners %}
+                        <article class="directory-banner">
+                            {% if banner.image %}
+                                <img src="{{ banner.image.url }}" alt="{{ banner.title }}" loading="lazy">
+                            {% endif %}
+                            <div class="directory-banner-copy">
+                                <h3>{{ banner.title }}</h3>
+                                {% if banner.description %}<div>{{ banner.description|linebreaks }}</div>{% endif %}
+                                <div class="directory-banner-actions">
+                                    {% for button in banner.buttons.all %}
+                                        {% if button.is_active %}
+                                            <a href="{{ button.target_url }}" target="_blank" rel="noopener">{{ button.text }}</a>
+                                        {% endif %}
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        </article>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {% if directory_news %}
+                <div class="directory-news-list">
+                    {% for news_item in directory_news %}
+                        <article class="directory-news">
+                            {% if news_item.image %}
+                                <img src="{{ news_item.image.url }}" alt="{{ news_item.heading }}" loading="lazy">
+                            {% endif %}
+                            <div>
+                                <time datetime="{{ news_item.date|date:'Y-m-d' }}">{{ news_item.date|date:'d M Y' }}</time>
+                                <h3>{{ news_item.heading }}</h3>
+                                <div>{{ news_item.paragraph|linebreaks }}</div>
+                                {% if news_item.link %}
+                                    <a href="{{ news_item.link }}" target="_blank" rel="noopener">Read more <span aria-hidden="true">↗</span></a>
+                                {% endif %}
+                            </div>
+                        </article>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {% if not directory_banners and not directory_news %}
+                <p class="directory-communications-empty">There are no communication updates at this time.</p>
+            {% endif %}
+        </div>
+    </section>
+</section>
+{% endblock %}

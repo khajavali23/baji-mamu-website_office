@@ -557,8 +557,41 @@ document.addEventListener("DOMContentLoaded", function () {
     );
 
 });
-/* =====================================================
-   MOBILE NAVIGATION — SUBMENU TOGGLE
-   MOBILE ONLY
-===================================================== */
+document.addEventListener("DOMContentLoaded", function () {
+    const searchInput = document.getElementById("directorySearch");
+    const resultContainer = document.getElementById("directoryResults");
+
+    if (!searchInput || !resultContainer) {
+        return;
+    }
+
+    const employees = Array.from(
+        resultContainer.querySelectorAll("[data-directory-employee]")
+    );
+    const emptyState = resultContainer.querySelector(
+        "[data-directory-empty-state]"
+    );
+
+    const updateResults = () => {
+        const query = searchInput.value.trim().toLocaleLowerCase();
+        let visibleCount = 0;
+
+        employees.forEach((employee) => {
+            const matches = employee.dataset.search.includes(query);
+            employee.hidden = !matches;
+            if (matches) {
+                visibleCount += 1;
+            }
+        });
+
+        if (emptyState) {
+            emptyState.hidden = visibleCount > 0;
+            emptyState.textContent = query
+                ? "No employees match your search."
+                : "No employee records are available yet.";
+        }
+    };
+
+    searchInput.addEventListener("input", updateResults);
+});
 

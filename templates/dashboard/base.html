@@ -4,7 +4,7 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>{% block title %}Arab Invest CMS{% endblock %}</title>
-        <link rel="stylesheet" href="{% static 'css/dashboard.css' %}?v=2" />
+        <link rel="stylesheet" href="{% static 'css/dashboard.css' %}?v=3" />
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
         <link
     rel="icon"
@@ -32,6 +32,16 @@
                 ><small>CONTENT</small
                 ><a href="{% url 'navigation_list' %}"><i class="fa-solid fa-sitemap"></i>Navigation</a
                 ><a href="{% url 'page_list' %}"><i class="fa-regular fa-file-lines"></i>Pages</a
+                ><small>CORPORATE DIRECTORY</small
+                ><a href="{% url 'corporate_directory_management' %}"><i class="fa-solid fa-address-book"></i>Directory management</a
+                ><a href="{% url 'directory_employees_list' %}"><i class="fa-solid fa-users"></i>Employees</a
+                ><small>ORGANIZATION</small
+                ><a href="{% url 'organization_structure_management' %}"><i class="fa-solid fa-sitemap"></i>Organization structure</a
+                ><a href="{% url 'organization_departments_list' %}"><i class="fa-solid fa-building"></i>Departments</a
+                ><a href="{% url 'organization_subdepartments_list' %}"><i class="fa-solid fa-diagram-project"></i>Subdepartments</a
+                ><small>PUBLIC RELATIONS</small
+                ><a href="{% url 'public_relations_management' %}"><i class="fa-solid fa-file-lines"></i>PR management</a
+                ><a href="{% url 'pr_documents_list' %}"><i class="fa-regular fa-folder-open"></i>PR documents</a
                 ><a href="{% url 'page_documents_list' %}"><i class="fa-regular fa-file-pdf"></i>Documents</a
                 ><a href="{% url 'page_links_list' %}"><i class="fa-solid fa-link"></i>Links</a
                 ><a href="{% url 'page_images_list' %}"><i class="fa-regular fa-images"></i>Images</a
@@ -59,7 +69,7 @@
                             <a href="{% url 'navbar_add' %}">Navbar</a
                             ><a href="{% url 'navigation_add' %}">Navigation item</a
                             ><a href="{% url 'page_add' %}">Page</a><a href="{% url 'page_documents_add' %}">Document</a
-                            ><a href="{% url 'banner_add' %}">Banner</a><a href="{% url 'news_add' %}">News</a>
+                            ><a href="{% url 'banner_add' %}">Banner</a><a href="{% url 'news_add' %}">News</a><a href="{% url 'pr_documents_add' %}">PR document</a>
                         </div>
                     </div>
                     <span class="user">{{ request.user.username }}</span>
@@ -74,7 +84,7 @@
             {% endif %}
             <main class="workspace">{% block content %}{% endblock %}</main>
         </div>
-        <script src="{% static 'js/dashboard.js' %}?v=2"></script>
+        <script src="{% static 'js/dashboard.js' %}?v=3"></script>
        
     </body>
 </html>

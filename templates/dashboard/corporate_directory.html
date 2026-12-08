@@ -1,0 +1,58 @@
+{% extends 'dashboard/base.html' %}
+{% block content %}
+<div class="head">
+    <div>
+        <small>CMS / CORPORATE DIRECTORY</small>
+        <h1>Corporate Directory</h1>
+        <p>Manage the directory page image, employee records, communication banners and news.</p>
+    </div>
+</div>
+
+<div class="dash-grid">
+    <section class="panel">
+        <small>PAGE IMAGE</small>
+        <h2>Directory page</h2>
+        {% if directory_page and directory_page.image %}
+            <img class="directory-admin-image" src="{{ directory_page.image.url }}" alt="Current Corporate Directory page image">
+        {% else %}
+            <p class="directory-admin-empty">No page image has been uploaded.</p>
+        {% endif %}
+        <div class="quick">
+            {% if directory_page %}
+                <a href="{% url 'page_edit' directory_page.pk %}">Manage page and image <b>→</b></a>
+            {% else %}
+                <a href="{% url 'page_add' %}">Create directory page <b>→</b></a>
+            {% endif %}
+        </div>
+    </section>
+
+    <section class="panel">
+        <small>EMPLOYEES</small>
+        <h2>{{ employee_count }} directory records</h2>
+        <div class="quick">
+            <a href="{% url 'directory_employees_list' %}">Manage employees <b>→</b></a>
+            <a href="{% url 'directory_employees_add' %}">Add employee <b>→</b></a>
+        </div>
+    </section>
+</div>
+
+<div class="dash-grid">
+    <section class="panel">
+        <small>COMMUNICATION BANNERS</small>
+        <h2>{{ banner_count }} banners</h2>
+        <div class="quick">
+            <a href="{% url 'banner_list' %}?placement=corporate_directory">Manage banners <b>→</b></a>
+            <a href="{% url 'banner_add' %}?placement=corporate_directory">Add banner <b>→</b></a>
+        </div>
+    </section>
+
+    <section class="panel">
+        <small>NEWS</small>
+        <h2>{{ news_count }} news items</h2>
+        <div class="quick">
+            <a href="{% url 'news_list' %}?placement=corporate_directory">Manage news <b>→</b></a>
+            <a href="{% url 'news_add' %}?placement=corporate_directory">Add news <b>→</b></a>
+        </div>
+    </section>
+</div>
+{% endblock %}

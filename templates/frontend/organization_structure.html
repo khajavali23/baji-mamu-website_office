@@ -1,0 +1,40 @@
+{% extends 'frontend/base.html' %}
+{% block title %}{{ page.heading }} · Organization Structure{% endblock %}
+{% block content %}
+<section class="organization-structure-page">
+    <div class="organization-structure-inner">
+        <div class="organization-structure-eyebrow">
+            <span>Arab Invest Intranet</span>
+        </div>
+        <h1>{{ page.heading }}</h1>
+        <p class="organization-structure-title">{{ page.content }}</p>
+
+        {% if organization_structure %}
+            <h2 class="organization-ceo">{{ organization_structure.heading }}</h2>
+            <div class="organization-departments">
+                {% for department in departments %}
+                    <article class="organization-department">
+                        <h3>{{ department.name }}</h3>
+                        <div class="organization-subdepartments">
+                            {% for subdepartment in department.active_subdepartments %}
+                                <div>{{ subdepartment.name }}</div>
+                            {% endfor %}
+                        </div>
+                    </article>
+                {% empty %}
+                    <p class="organization-empty">No active departments are available.</p>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="organization-empty">The organization structure is currently unavailable.</p>
+        {% endif %}
+
+        {% if organization_document %}
+            <a class="organization-document-link" href="{{ organization_document.document.url }}" target="_blank" rel="noopener">
+                {{ organization_document.name }}
+                <i class="fa-regular fa-file-pdf" aria-hidden="true"></i>
+            </a>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

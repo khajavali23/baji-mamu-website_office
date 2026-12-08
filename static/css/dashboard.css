@@ -515,6 +515,19 @@ tr:hover{
     font-size:9px;
     font-weight:400
 }
+.directory-admin-image{
+   display:block;
+   width:min(100%,360px);
+   max-height:220px;
+   margin:0 0 16px;
+   object-fit:contain;
+   border:1px solid var(--line)
+}
+.directory-admin-empty{
+   margin:0 0 16px;
+   color:#89938f;
+   font-size:11px
+}
 .form-card label small{
     display:block;
     color:#89938f;
